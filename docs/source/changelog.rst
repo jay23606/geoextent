@@ -15,6 +15,7 @@ Unreleased
 - **Dependencies**
 
   - Allow NumPy 2; the ``numpy<2`` restriction is removed.
+  - Allow term-image on Python 3.14; the version marker is removed now that term-image 0.7.3 supports Pillow 11+ (:issue:`136`).
 
 - **Improvements**
 

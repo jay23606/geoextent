@@ -81,12 +81,9 @@ docs = [
         "jupyter_sphinx",
         "sphinxcontrib.autoprogram",
         "sphinx-issues"]
-# term-image <=0.7.2 pins pillow<11, which has no Python 3.14 wheels; preview.py
-# falls back to external viewers without it. Drop the marker once a term-image
-# release allows pillow>=11.3: https://github.com/AnonymouX47/term-image/issues/163
 preview = [
     "staticmap>=0.5.5",
-    "term-image>=0.7,<0.8; python_version < '3.14'",
+    "term-image>=0.7.3,<0.8",
 ]
 nlp = [
     "spacy>=3.7",
