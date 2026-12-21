@@ -199,6 +199,26 @@ pytest -n 0 tests/test_api.py::test_specific_function
 - **`provider_sample`** — One representative network test per provider, listed in `_PROVIDER_SAMPLE_TESTS` in `conftest.py`.
 - **`large_download`** — Tests that download >100MB of data; always also `network`.
 
+## Definition of done
+
+Before reporting a change as complete, run the project's checks and quote the
+results (global rule G2.1); mark anything you did not run explicitly as
+"unverified". The gates mirror CI (`.github/workflows/pythonpackage.yml`) and
+the pre-commit hooks:
+
+1. **Formatting:** `black --check --diff .` (also a pre-commit hook).
+2. **Docs examples:** `python scripts/check_docs_examples.py` — smoke-checks
+   every `smoke-check`-tagged block in `docs/` and `README.md` (see
+   `docs/CLAUDE.md`).
+3. **Core suite:** `.venv/bin/python -m pytest` (offline — the conftest
+   `no_network` fixture blocks real connections; see *Testing* above for the
+   markers). For provider/handler changes also run the affected network tests
+   (e.g. `-m provider_sample`, or the specific test file).
+4. **Changelog:** one user-facing sentence under "Unreleased" in
+   `docs/source/changelog.rst` (see `docs/CLAUDE.md`).
+
+Never skip, loosen, or delete tests to make a gate pass (global rule G2.2).
+
 ## Architecture Overview
 
 The project follows a modular handler-based architecture:

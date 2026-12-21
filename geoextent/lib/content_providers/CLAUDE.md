@@ -63,6 +63,28 @@ Base / shared classes (not registered directly): `ContentProvider`
 JSON-LD parsing for journal article landing pages, richer-geometry-first
 priority, lifts the article DOI from the head for `--external-metadata`).
 
+## Provider development workflow
+
+Content providers are one of the largest workstreams. When adding or changing a
+provider:
+
+1. **Pick the base class.** Generic platform → subclass the closest base listed
+   in the notes above (`InvenioRDM`, `CKANProvider`, `GitHostProvider`, …). An
+   article landing page → subclass `journals.JournalProvider` and override
+   `_is_my_platform` (and `validate_provider` for DOI-prefix shortcuts).
+2. **Metadata-only vs download.** If the extent can be read from the
+   repository's metadata without downloading files, override
+   `supports_metadata_extraction` to return `True`; otherwise implement the
+   download + extent extraction. The *Metadata extent* column of the table above
+   records this.
+3. **HTTP.** Use `create_session()`, respect `DownloadBudget`, and keep
+   downloads inside the target directory (`_local_path_inside`) — see *HTTP
+   requests* below.
+4. **Register, test, document.** Follow the registration checklist in the root
+   `CLAUDE.md` (*Adding New Content Providers or File Formats*); add a
+   `provider_sample` network test, a changelog line under "Unreleased", and a
+   row in the table above.
+
 ## HTTP requests
 
 <!-- Own rule, 2026-12-08 -->
