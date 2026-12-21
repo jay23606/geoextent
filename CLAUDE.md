@@ -140,7 +140,7 @@ Contract notes:
 
 ## Development Commands
 
-**IMPORTANT: Always use the project's `.venv` virtual environment.** The system Python may have mismatched GDAL bindings. The `.venv` has GDAL Python bindings that match the system GDAL library (both 3.11.4), which is critical for correct behavior. Run all commands via `.venv/bin/python` or activate the venv first:
+**IMPORTANT: Always use the project's `.venv` virtual environment.** The system Python may have mismatched GDAL bindings. The `.venv` has GDAL Python bindings that match the system GDAL library, which is critical for correct behavior. Run all commands via `.venv/bin/python` or activate the venv first:
 
 ```bash
 # Activate the virtual environment (do this first!)
