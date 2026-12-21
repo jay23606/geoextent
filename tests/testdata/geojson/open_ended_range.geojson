@@ -1,0 +1,17 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [7.60168, 51.948814]
+      },
+      "properties": {
+        "source": "STAC",
+        "start_time": "2017-01-01",
+        "end_time": null
+      }
+    }
+  ]
+}

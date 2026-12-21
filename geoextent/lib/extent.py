@@ -489,6 +489,7 @@ def from_directory(
     legacy: bool = False,
     assume_wgs84: bool = False,
     time_format: str | None = None,
+    open_ended_handling: str | None = None,
     workers: int = 1,
     progress_callback=None,
     text_method: str | None = None,
@@ -519,9 +520,12 @@ def from_directory(
     placename -- gazetteer to use for placename lookup (geonames, nominatim, photon) (default None)
     assume_wgs84 -- True to assume WGS84 for ungeoreferenced rasters (default False)
     workers -- number of parallel workers for file extraction (default 1 = sequential, 0 = auto-detect)
+    open_ended_handling -- see :func:`from_file` (issue #157)
     """
 
     from .progress import ProgressEvent, ProgressPhase, TqdmProgressCallback
+
+    open_ended_handling = hf.resolve_open_ended_handling(open_ended_handling)
 
     # Resolve progress callback for directory processing
     _cb = progress_callback
@@ -635,6 +639,7 @@ def from_directory(
         placename_escape=placename_escape,
         assume_wgs84=assume_wgs84,
         time_format=time_format,
+        open_ended_handling=open_ended_handling,
         text_method=text_method,
         ner_model=ner_model,
         ner_labels=ner_labels,
@@ -725,6 +730,7 @@ def from_directory(
                     placename=placename,
                     placename_escape=placename_escape,
                     time_format=time_format,
+                    open_ended_handling=open_ended_handling,
                     workers=workers,
                     progress_callback=_cb if not _auto_tqdm_dir else None,
                     text_method=text_method,
@@ -758,6 +764,7 @@ def from_directory(
                 placename_escape=placename_escape,
                 assume_wgs84=assume_wgs84,
                 time_format=time_format,
+                open_ended_handling=open_ended_handling,
                 _internal=True,
             )
             metadata_directory[str(filename)] = metadata_file
@@ -774,6 +781,7 @@ def from_directory(
                 placename_escape=placename_escape,
                 assume_wgs84=assume_wgs84,
                 time_format=time_format,
+                open_ended_handling=open_ended_handling,
                 _internal=True,
             )
             metadata_directory[str(filename)] = metadata_file
@@ -795,6 +803,7 @@ def from_directory(
                     placename_escape=placename_escape,
                     assume_wgs84=assume_wgs84,
                     time_format=time_format,
+                    open_ended_handling=open_ended_handling,
                     workers=workers,
                     progress_callback=_cb if not _auto_tqdm_dir else None,
                     text_method=text_method,
@@ -931,6 +940,7 @@ def from_file(
     legacy=False,
     assume_wgs84=False,
     time_format=None,
+    open_ended_handling=None,
     progress_callback=None,
     text_method=None,
     ner_model=None,
@@ -958,8 +968,16 @@ def from_file(
     include_geojsonio -- True if geojson.io URL should be included in output (default False)
     placename -- gazetteer to use for placename lookup (geonames, nominatim, photon) (default None)
     assume_wgs84 -- True to assume WGS84 for ungeoreferenced rasters (default False)
+    open_ended_handling -- how to represent open-ended temporal ranges
+        (``end_time: null``, e.g. STAC Collections; issue #157): ``"none"``
+        (default, also when ``None``) keeps the open end as ``None`` in the
+        tbox, ``"current"`` closes the range at the current date, ``"omit"``
+        drops the temporal extent entirely. Raises ``ValueError`` for any
+        other value.
     """
     from .progress import ProgressEvent, ProgressPhase, TqdmProgressCallback
+
+    open_ended_handling = hf.resolve_open_ended_handling(open_ended_handling)
 
     # Resolve progress callback: if none provided but show_progress is True,
     # auto-create TqdmProgressCallback for backward compatibility.
@@ -1105,7 +1123,10 @@ def from_file(
                     if tbox:
                         if used_module.get_handler_name() == "handle_csv":
                             extract_tbox = used_module.get_temporal_extent(
-                                filepath, num_sample, time_format=time_format
+                                filepath,
+                                num_sample,
+                                time_format=time_format,
+                                open_ended_handling=open_ended_handling,
                             )
                         else:
                             if num_sample is not None:
@@ -1115,6 +1136,7 @@ def from_file(
                             extract_tbox = used_module.get_temporal_extent(
                                 filepath,
                                 time_format=time_format,
+                                open_ended_handling=open_ended_handling,
                                 **text_handler_kwargs,
                             )
                         if extract_tbox is not None:
@@ -1333,6 +1355,7 @@ def from_remote(
     metadata_first: bool = False,
     metadata_fallback: bool = True,
     time_format: str | None = None,
+    open_ended_handling: str | None = None,
     follow: bool = True,
     download_size_soft_limit: bool = False,
     workers: int = 1,
@@ -1405,6 +1428,12 @@ def from_remote(
         When True, raise DownloadSizeExceeded instead of silently truncating
         files that exceed max_download_size. The CLI sets this to True so it
         can prompt the user for confirmation. (default: False)
+    open_ended_handling : str, optional
+        Handling of open-ended temporal ranges (``end_time: null``, e.g. in
+        STAC Collections; issue #157): ``"none"`` (default, also when
+        ``None``) keeps the open end as ``None`` in the tbox, ``"current"``
+        closes the range at the current date, ``"omit"`` drops the temporal
+        extent entirely for open-ended ranges.
 
     Returns
     -------
@@ -1438,6 +1467,8 @@ def from_remote(
     remote_identifiers = (
         [remote_identifier] if is_single_resource else remote_identifier
     )
+
+    open_ended_handling = hf.resolve_open_ended_handling(open_ended_handling)
 
     # Validate input
     if not isinstance(remote_identifiers, list):
@@ -1500,6 +1531,7 @@ def from_remote(
                 metadata_first=metadata_first,
                 metadata_fallback=metadata_fallback,
                 time_format=time_format,
+                open_ended_handling=open_ended_handling,
                 follow=follow,
                 download_size_soft_limit=download_size_soft_limit,
                 workers=workers,
@@ -1663,6 +1695,7 @@ def _process_remote_download(
     assume_wgs84=False,
     metadata_fallback=True,
     time_format=None,
+    open_ended_handling=None,
     follow=True,
     download_size_soft_limit=False,
     workers=1,
@@ -1822,6 +1855,7 @@ def _process_remote_download(
         placename_escape=placename_escape,
         assume_wgs84=assume_wgs84,
         time_format=time_format,
+        open_ended_handling=open_ended_handling,
         workers=workers,
         progress_callback=progress_callback,
         _internal=True,
@@ -1890,6 +1924,7 @@ def _process_remote_download(
                 placename_escape=placename_escape,
                 assume_wgs84=assume_wgs84,
                 time_format=time_format,
+                open_ended_handling=open_ended_handling,
                 workers=workers,
                 progress_callback=progress_callback,
                 _internal=True,
@@ -1970,6 +2005,7 @@ def _metadata_first_extract(
     keep_files,
     assume_wgs84,
     time_format=None,
+    open_ended_handling=None,
     follow=True,
     download_size_soft_limit=False,
     workers=1,
@@ -2007,6 +2043,7 @@ def _metadata_first_extract(
         assume_wgs84=assume_wgs84,
         metadata_fallback=False,  # metadata_first has its own two-phase strategy
         time_format=time_format,
+        open_ended_handling=open_ended_handling,
         follow=follow,
         download_size_soft_limit=download_size_soft_limit,
         workers=workers,
@@ -2118,6 +2155,7 @@ def _extract_from_remote(
     metadata_first=False,
     metadata_fallback=True,
     time_format=None,
+    open_ended_handling=None,
     follow=True,
     download_size_soft_limit=False,
     workers=1,
@@ -2186,6 +2224,7 @@ def _extract_from_remote(
                 keep_files=keep_files,
                 assume_wgs84=assume_wgs84,
                 time_format=time_format,
+                open_ended_handling=open_ended_handling,
                 follow=follow,
                 download_size_soft_limit=download_size_soft_limit,
                 workers=workers,
@@ -2225,6 +2264,7 @@ def _extract_from_remote(
                         assume_wgs84=assume_wgs84,
                         metadata_fallback=metadata_fallback,
                         time_format=time_format,
+                        open_ended_handling=open_ended_handling,
                         follow=follow,
                         download_size_soft_limit=download_size_soft_limit,
                         workers=workers,
@@ -2275,6 +2315,7 @@ def _extract_from_remote(
                     placename_escape=placename_escape,
                     metadata_fallback=metadata_fallback,
                     time_format=time_format,
+                    open_ended_handling=open_ended_handling,
                     follow=follow,
                     download_size_soft_limit=download_size_soft_limit,
                     workers=workers,

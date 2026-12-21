@@ -19,6 +19,7 @@ Unreleased
 
 - **Improvements**
 
+  - STAC and GeoJSON inputs with an open-ended temporal range (``end_time: null``) now report ``null`` as the end of the time box instead of truncating the range to its start date; the new ``--open-ended {none,current,omit}`` flag (API: ``open_ended_handling``) chooses between keeping the open end (default), closing the range at the current date, or omitting the temporal extent (:issue:`157`).
   - The automatic metadata fallback now fills only the missing part of an extent: if downloaded files give dates but no coordinates (or the reverse), the missing bounding box or time range comes from the repository metadata and the rest is kept, reported as ``extraction_method: "download_with_metadata_fallback"``.
   - Add the eLTER Digital Asset Register (DAR) as content provider: extract the spatial and temporal extent of eLTER datasets from ``dar.elter-ri.eu`` URLs and ``10.71900`` DOIs, using the record's locations and temporal coverage, the record's data files when the dataset is held in the DAR, the data files of a supported repository such as B2SHARE when the record points to one, or the DEIMS-SDR site boundary when the record has no locations (:issue:`146`).
   - Add GEOMAR OSIS as content provider: extract the spatial and temporal extent of GEOMAR research expeditions from ``osis.geomar.de`` expedition URLs, using the positions and times of the expedition's stations and deployments (:issue:`126`).
@@ -30,7 +31,6 @@ Unreleased
 
 - **Bug fixes**
 
-  - Fix network tests that were incorrectly skipping on HTTP 404/403 responses instead of failing; HTTP errors are now properly detected and tests use ``pytest.raises()`` to assert on expected errors (:issue:`156`).
   - Fix Mendeley Data file downloads, which Mendeley now protects with a Cloudflare challenge; if the challenge cannot be passed, the extraction fails with an error that says so instead of returning an empty result (:issue:`142`).
   - Fix the command line printing a Python traceback for every failed extraction; it now prints the error message, and the traceback only with ``--debug``.
   - Fix GFZ Data Services datasets failing after the repository moved to ``dataservices.gfz.de``; links to the old site ``dataservices.gfz-potsdam.de`` now give an error asking for the dataset's DOI (:issue:`139`).

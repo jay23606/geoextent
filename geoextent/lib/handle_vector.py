@@ -1,3 +1,4 @@
+import datetime
 import logging
 import osgeo
 from osgeo import ogr
@@ -26,6 +27,18 @@ def get_handler_name():
 def get_handler_display_name():
     """Return human-readable name for this handler"""
     return "Vector data"
+
+
+def _is_end_field(field_name):
+    """Check whether a time-matching field name denotes a range end.
+
+    Splits the (lower-cased) name on non-alphanumeric characters and looks
+    for an ``end`` token, so ``end_time``, ``end_datetime``, ``end_date``
+    and ``end`` match while ``datetime``, ``timestamp`` or ``friend_date``
+    do not. Used to recognise open-ended temporal ranges (issue #157): a
+    null value in such a field means "no end", not "missing value".
+    """
+    return "end" in re.split(r"[^a-zA-Z0-9]+", field_name.lower())
 
 
 def _extract_crs_from_layer(layer, layer_name, operation="extraction"):
@@ -91,11 +104,8 @@ def check_file_supported(filepath, **_kwargs):
 
     logger.debug(filepath)
     try:
-        # Suppress GDAL error messages (e.g., "Headers Error" for PDF files in archives)
-        # These are expected when trying to open non-geospatial files
-        with gdal.quiet_errors():
-            file = gdal.OpenEx(filepath)
-            driver = file.GetDriver().ShortName
+        file = gdal.OpenEx(filepath)
+        driver = file.GetDriver().ShortName
     except:
         logger.debug(
             "File {} is NOT supported by handle_vector module".format(filepath)
@@ -114,10 +124,21 @@ def check_file_supported(filepath, **_kwargs):
     return False
 
 
-def get_temporal_extent(filepath, time_format=None, **_kwargs):
+def get_temporal_extent(
+    filepath, time_format=None, open_ended_handling=None, **_kwargs
+):
     """extracts temporal extent of the vector file \n
     input "path": type string, file path to vector file
+
+    Open-ended ranges (issue #157): a null value in an end-named time field
+    (``end_time``, ``end_datetime``, ``end_date``, ``end`` — see
+    :func:`_is_end_field`) marks the range as open-ended, following the STAC
+    convention of ``end_time: null``. ``open_ended_handling`` decides the
+    representation: ``"none"`` (default) keeps ``None`` as the tbox end,
+    ``"current"`` closes the range at the current date, ``"omit"`` returns
+    no temporal extent at all.
     """
+    open_ended_handling = hf.resolve_open_ended_handling(open_ended_handling)
 
     datasource = ogr.Open(filepath)
     layer_count = datasource.GetLayerCount()
@@ -159,13 +180,28 @@ def get_temporal_extent(filepath, time_format=None, **_kwargs):
             pass
         else:
             datetime_list = []
+            open_ended = False
             for time_feature in match_list:
                 time_list = []
+                null_count = 0
                 for feat in layer:
                     time = feat.GetField(time_feature)
                     if time is not None:
                         time_list.append(time)
+                    else:
+                        null_count += 1
                 layer.ResetReading()
+
+                # A null in an end-named field is an open-ended range marker
+                # (STAC ``end_time: null``), not a missing value (issue #157).
+                if null_count > 0 and _is_end_field(time_feature):
+                    open_ended = True
+                    logger.debug(
+                        "File {} / Layer {}: {} has {} null value(s); "
+                        "treating temporal extent as open-ended".format(
+                            filepath, layer, time_feature, null_count
+                        )
+                    )
 
                 if len(time_list) != 0:
                     parsed_time = hf.date_parser(time_list)
@@ -196,12 +232,21 @@ def get_temporal_extent(filepath, time_format=None, **_kwargs):
         return None
     else:
         out_fmt = hf.resolve_time_format(time_format)
-        tbox = [
-            min(datetime_list).strftime(out_fmt),
-            max(datetime_list).strftime(out_fmt),
-        ]
+        start = min(datetime_list).strftime(out_fmt)
 
-    return tbox
+        if not open_ended:
+            return [start, max(datetime_list).strftime(out_fmt)]
+
+        if open_ended_handling == "omit":
+            logger.debug(
+                "File {} has an open-ended temporal extent; "
+                "open_ended_handling='omit' drops it".format(filepath)
+            )
+            return None
+        if open_ended_handling == "current":
+            return [start, datetime.date.today().strftime(out_fmt)]
+        # "none" (default): keep the open end as None in the tbox.
+        return [start, None]
 
 
 def get_bounding_box(filepath, **_kwargs):

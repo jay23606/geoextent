@@ -197,10 +197,12 @@ class TestSTACExtraction:
         assert bbox[2] == pytest.approx(55.06, abs=0.5)  # maxlat
         assert bbox[3] == pytest.approx(15.04, abs=0.5)  # maxlon
 
-        # Temporal: open-ended (starts 2017, end is null)
+        # Temporal: open-ended (starts 2017, end is null). Default
+        # open_ended_handling="none" keeps the open end as None (#157).
         assert result.get("tbox") is not None
         tbox = result["tbox"]
         assert "2017" in tbox[0]
+        assert tbox[1] is None, "open-ended range must keep a null end"
 
     def test_stac_dlr_tropomi(self):
         """DLR S5P TROPOMI SO2 collection.

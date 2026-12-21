@@ -49,6 +49,36 @@ TIME_FORMAT_PRESETS = {
     "iso8601": "%Y-%m-%dT%H:%M:%SZ",
 }
 
+#: Valid values for ``open_ended_handling`` (API) / ``--open-ended`` (CLI),
+#: i.e. how an open-ended temporal range (``end_time: null``, e.g. in STAC
+#: Collections — issue #157) is represented:
+#:
+#: * ``"none"`` (default): keep the open end as ``None`` in the tbox,
+#:   e.g. ``["2017-01-01", None]``.
+#: * ``"current"``: close the range at the current date.
+#: * ``"omit"``: drop the temporal extent entirely for open-ended ranges.
+OPEN_ENDED_HANDLING_MODES = ("none", "current", "omit")
+
+#: Default ``open_ended_handling`` mode.
+DEFAULT_OPEN_ENDED_HANDLING = "none"
+
+
+def resolve_open_ended_handling(mode):
+    """Validate an ``open_ended_handling`` mode; ``None`` means the default.
+
+    Raises:
+        ValueError: If *mode* is not one of :data:`OPEN_ENDED_HANDLING_MODES`.
+    """
+    if mode is None:
+        return DEFAULT_OPEN_ENDED_HANDLING
+    if mode not in OPEN_ENDED_HANDLING_MODES:
+        raise ValueError(
+            "open_ended_handling must be one of {}, got {!r}".format(
+                list(OPEN_ENDED_HANDLING_MODES), mode
+            )
+        )
+    return mode
+
 
 # ---------------------------------------------------------------------------
 # Signed ISO 8601 date helpers (for deep-time / pre-CE temporal extraction)
@@ -853,15 +883,28 @@ def tbox_merge(metadata, path, time_format=None):
     path: path of directory being merged
     time_format: output time format (None for default, preset name, or strftime string)
     Output: Merged tbox
+
+    Open-ended ranges (issue #157): an entry whose tbox end is ``None``
+    marks the merged range as open-ended — the open end dominates the
+    union, so the merged tbox is ``[min_start, None]``.
     """
     boxes = []
+    open_ended = False
     num_files = len(metadata.items())
     for x, y in metadata.items():
         if isinstance(y, dict):
             try:
-                boxes.append(y["tbox"][0])
-                boxes.append(y["tbox"][1])
-            except:
+                tbox = y["tbox"]
+                if tbox[0] is None:
+                    # No usable start; an open end without a start is not
+                    # a mergeable range.
+                    continue
+                boxes.append(tbox[0])
+                if tbox[1] is None:
+                    open_ended = True
+                else:
+                    boxes.append(tbox[1])
+            except (KeyError, IndexError, TypeError):
                 pass
 
     num_time_files = len(boxes)
@@ -914,8 +957,11 @@ def tbox_merge(metadata, path, time_format=None):
         if not signed_boxes:
             out_fmt = resolve_time_format(time_format)
             min_date = min(parsed_boxes).strftime(out_fmt)
-            max_date = max(parsed_boxes).strftime(out_fmt)
-            time_ext = [min_date, max_date]
+            if open_ended:
+                time_ext = [min_date, None]
+            else:
+                max_date = max(parsed_boxes).strftime(out_fmt)
+                time_ext = [min_date, max_date]
         else:
             # Mixed (or deep-time) — fall back to signed ISO compare. Lift
             # CE datetimes into signed-ISO tuples to compare uniformly.
@@ -924,7 +970,10 @@ def tbox_merge(metadata, path, time_format=None):
                 key = (dt.year, dt.month, dt.day)
                 tuples.append((key, signed_iso_format(dt.year, dt.month, dt.day)))
             tuples.sort(key=lambda t: t[0])
-            time_ext = [tuples[0][1], tuples[-1][1]]
+            if open_ended:
+                time_ext = [tuples[0][1], None]
+            else:
+                time_ext = [tuples[0][1], tuples[-1][1]]
             if time_format is not None:
                 logger.debug(
                     "tbox_merge: --time-format is not applied when deep-time "
@@ -960,7 +1009,6 @@ def transform_bbox(x):
         bbox = poly.ExportToWkt()
 
     except:
-
         bbox = None
 
     return bbox
@@ -970,12 +1018,16 @@ def transform_tbox(x):
     """
     Function purpose: Transform time box (list) into int
     x: time box (list)
+
+    An open-ended range (``[start, None]``, issue #157) renders with an
+    empty end after the slash, e.g. ``"2017-01-01/"``.
     """
 
     if x is None:
         return None
     elif isinstance(x, list):
-        return str(x[0]) + "/" + str(x[1])
+        end = x[1] if len(x) > 1 else None
+        return str(x[0]) + "/" + (str(end) if end is not None else "")
 
 
 def extract_details(details):
@@ -993,7 +1045,6 @@ def extract_details(details):
     crs = []
 
     for i in details:
-
         file = details[i]
 
         if file is None:

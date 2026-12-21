@@ -227,6 +227,17 @@ def get_arg_parser():
     )
 
     parser.add_argument(
+        "--open-ended",
+        default="none",
+        choices=["none", "current", "omit"],
+        metavar="{none,current,omit}",
+        help="handling of open-ended temporal ranges (null end time, e.g. in "
+        "STAC Collections): 'none' (default) keeps the open end as null in "
+        "the tbox, 'current' closes the range at the current date, 'omit' "
+        "drops the temporal extent for open-ended ranges",
+    )
+
+    parser.add_argument(
         "--convex-hull",
         action="store_true",
         default=False,
@@ -1028,6 +1039,7 @@ def main():
                     legacy=args["legacy"],
                     assume_wgs84=args["assume_wgs84"],
                     time_format=args["time_format"],
+                    open_ended_handling=args["open_ended"],
                     **ner_kwargs,
                 )
             elif is_directory or is_zipfile:
@@ -1044,6 +1056,7 @@ def main():
                     legacy=args["legacy"],
                     assume_wgs84=args["assume_wgs84"],
                     time_format=args["time_format"],
+                    open_ended_handling=args["open_ended"],
                     workers=workers,
                     **ner_kwargs,
                 )
@@ -1075,6 +1088,7 @@ def main():
                         "metadata_first": args["metadata_first"],
                         "metadata_fallback": args["metadata_fallback"],
                         "time_format": args["time_format"],
+                        "open_ended_handling": args["open_ended"],
                         "follow": args["follow"],
                         "download_size_soft_limit": True,
                         "workers": workers,
@@ -1127,6 +1141,7 @@ def main():
                                 "metadata_first": args["metadata_first"],
                                 "metadata_fallback": args["metadata_fallback"],
                                 "time_format": args["time_format"],
+                                "open_ended_handling": args["open_ended"],
                                 "follow": args["follow"],
                                 "download_size_soft_limit": True,
                                 "workers": workers,
@@ -1149,6 +1164,7 @@ def main():
                             legacy=args["legacy"],
                             assume_wgs84=args["assume_wgs84"],
                             time_format=args["time_format"],
+                            open_ended_handling=args["open_ended"],
                             **ner_kwargs,
                         )
                         if file_output is not None:
@@ -1168,6 +1184,7 @@ def main():
                             legacy=args["legacy"],
                             assume_wgs84=args["assume_wgs84"],
                             time_format=args["time_format"],
+                            open_ended_handling=args["open_ended"],
                             workers=workers,
                             **ner_kwargs,
                         )
@@ -1234,7 +1251,6 @@ def main():
     if output is None:
         raise Exception("Did not find supported files at {}".format(files))
     else:
-
         if export:
             if not args.get("quiet"):
                 logger.info("Exporting result into: %s", args["output"])

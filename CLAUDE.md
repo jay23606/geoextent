@@ -65,6 +65,8 @@ records that lack offsets, and the offset round-trip test in
 
 ### Temporal Output Format
 
+<!-- Source: issue #157 (open-ended ranges), own rule (2026-12-21) -->
+
 Most temporal extents are emitted as ``%Y-%m-%d`` strings (or whatever the user
 selected via ``--time-format`` / ``time_format=``). For inputs that contain
 **pre-CE / deep-time** mentions — including geological periods resolved from
@@ -83,6 +85,26 @@ Lexicographic compare is NOT correct on signed-year strings (because ``"-2"``
 temporal aggregator that needs to handle deep-time output must use those
 helpers rather than ``min(...)``/``max(...)`` on the strings directly.
 ``tbox_merge`` does this transparently.
+
+**Open-ended ranges** (issue #157): STAC Collections and STAC-like GeoJSON can
+describe a temporal range with no end (``extent.temporal.interval:
+["2017-01-01T00:00:00Z", null]``, Item ``properties.end_datetime: null``).
+Such a range is detected in vector inputs when an **end-named** time field
+(``end_time``, ``end_datetime``, ``end_date``, ``end`` — token match on the
+field name, see ``handle_vector._is_end_field``) carries a null value; a null
+in any other time field stays "missing data". The tbox then keeps the open
+end as ``None``: ``["2017-01-01", None]`` (``GeospatialExtent.tbox`` is
+``list[str | None]``). The ``open_ended_handling`` API parameter /
+``--open-ended`` CLI flag chooses the representation:
+
+- ``"none"`` (default): keep ``None`` as the tbox end.
+- ``"current"``: close the range at the current date.
+- ``"omit"``: drop the temporal extent entirely for open-ended ranges.
+
+``tbox_merge`` lets an open end dominate a merge: if any input tbox ends in
+``None``, the merged tbox is ``[min_start, None]``. Export paths
+(``export.py``, ``transform_tbox``) treat a ``None`` end as "no end date"
+rather than failing.
 
 ### Coordinate Format Standards
 

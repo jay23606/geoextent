@@ -1369,7 +1369,7 @@ STAC (SpatioTemporal Asset Catalog)
 - **Metadata-only provider**: Extracts pre-computed ``extent.spatial.bbox`` and ``extent.temporal.interval`` directly from STAC Collection JSON — no data files are downloaded
 - The ``--no-download-data`` flag is accepted but has no effect (there are no data files)
 - Supports content negotiation: if a URL returns HTML (e.g. OGC API with content negotiation), retries with ``?f=application/json``
-- Handles open-ended temporal ranges where the end date is ``null`` (ongoing data collection)
+- Handles open-ended temporal ranges where the end date is ``null`` (ongoing data collection): by default the time box keeps the open end as ``null`` (``['2017-01-01', None]``); ``--open-ended current`` closes the range at the current date and ``--open-ended omit`` drops the temporal extent (API: ``open_ended_handling``, :issue:`157`)
 - Supports STAC API v1.0 and v1.1
 
 CKAN (Generic)
