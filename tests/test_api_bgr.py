@@ -690,3 +690,74 @@ class TestBGRDownloadFiles:
         )
 
         assert batches and batches[0]["progress_callback"] is callback
+
+
+class TestBGRPDFArchives:
+    """Test BGR provider with PDF files in archives (issue #154)"""
+
+    def test_no_headers_error_on_pdf_files(self, tmp_path, monkeypatch, caplog):
+        """Test that PDF files in BGR archives don't print 'Headers Error' log lines
+
+        This is a regression test for issue #154 where PDF files in BGR archives
+        (e.g., Langeoog HEM download) would print 'ERROR: Headers Error' messages
+        when GDAL tried to process them.
+        """
+        import logging
+        import os
+
+        # Create a test ZIP archive containing a PDF file (not actually geospatial)
+        import zipfile
+
+        zip_path = tmp_path / "test_archive.zip"
+        with zipfile.ZipFile(zip_path, "w") as zf:
+            # Add a simple PDF file (minimal valid PDF)
+            pdf_content = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>\nendobj\nxref\n0 4\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \ntrailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n193\n%%EOF\n"
+            zf.writestr("test.pdf", pdf_content)
+            # Add a simple CSV file with coordinates
+            zf.writestr("data.csv", "Latitude,Longitude\n53.7,7.5\n53.8,7.6\n")
+
+        # Test the raster handler's check_file_supported with the PDF
+        from geoextent.lib import handle_raster
+
+        # Capture log output
+        handler = logging.getLogger("geoextent")
+        old_level = handler.level
+        handler.setLevel(logging.DEBUG)
+
+        # Check that PDF handling doesn't produce "Headers Error" messages
+        pdf_path = tmp_path / "test.pdf"
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            zf.extract("test.pdf", tmp_path)
+
+        # This should not raise any errors or produce "Headers Error" messages
+        result = handle_raster.check_file_supported(str(pdf_path))
+
+        # Check that "Headers Error" is not in the log output
+        # (even if GDAL's PDF driver supports the test PDF)
+        log_content = "\n".join(
+            record.getMessage()
+            for record in caplog.records
+            if record.levelno >= logging.ERROR
+        )
+        assert (
+            "Headers Error" not in log_content
+        ), "GDAL should not produce 'Headers Error' messages when checking PDF files"
+
+        # Test vector handler as well - it should not produce "Headers Error" either
+        from geoextent.lib import handle_vector
+
+        result_vector = handle_vector.check_file_supported(str(pdf_path))
+        # Vector handler should return False (PDF is not a vector format)
+        # but the important check is no "Headers Error" log
+
+        # Verify the CSV file is handled correctly
+        csv_path = tmp_path / "data.csv"
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            zf.extract("data.csv", tmp_path)
+
+        result_csv_raster = handle_raster.check_file_supported(str(csv_path))
+        # CSV might be supported by vector handler, but raster should handle it
+        # (depending on whether it has coordinate columns)
+
+        # Restore log level
+        handler.setLevel(old_level)

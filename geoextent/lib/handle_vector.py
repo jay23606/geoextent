@@ -91,8 +91,11 @@ def check_file_supported(filepath, **_kwargs):
 
     logger.debug(filepath)
     try:
-        file = gdal.OpenEx(filepath)
-        driver = file.GetDriver().ShortName
+        # Suppress GDAL error messages (e.g., "Headers Error" for PDF files in archives)
+        # These are expected when trying to open non-geospatial files
+        with gdal.quiet_errors():
+            file = gdal.OpenEx(filepath)
+            driver = file.GetDriver().ShortName
     except:
         logger.debug(
             "File {} is NOT supported by handle_vector module".format(filepath)
@@ -122,7 +125,6 @@ def get_temporal_extent(filepath, time_format=None, **_kwargs):
     datetime_list = []
 
     for layer in datasource:
-
         logger.debug(
             "{} : Extracting temporal extent from layer {} ".format(filepath, layer)
         )
@@ -179,8 +181,7 @@ def get_temporal_extent(filepath, time_format=None, **_kwargs):
                         pass
                 else:
                     logger.debug(
-                        "File {} / Layer {} \n"
-                        " No values found in {} field".format(
+                        "File {} / Layer {} \n No values found in {} field".format(
                             filepath, layer, time_feature
                         )
                     )

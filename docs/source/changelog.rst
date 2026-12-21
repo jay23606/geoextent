@@ -59,6 +59,8 @@ Unreleased
   - Fix ``geoextent --version`` (and the version recorded in exported output / extraction metadata) to report the installed package version rather than a version inferred from the current working directory.
   - Fix ``--placename`` returning no placename for remote sources, and the missing ``placename`` property in the resulting ``--geojsonio`` URL. Also fix an ``AttributeError`` crash when ``--geojsonio`` is combined with ``from_remote``.
   - Fix ``--placename`` combined with ``--convex-hull`` on merged geometries (every ``from_remote`` call, multi-file directories, multi-layer vectors). ``convex_hull_merge`` emits the merged hull as a GeoJSON Polygon dict, but the placename block in ``from_file`` / ``from_directory`` / ``from_remote`` only knew the 4-tuple and list-of-pairs shapes, so the dict fell through to the bbox path and produced "Invalid bounding box format for placename extraction".
+  - BGR data downloads no longer print "Headers Error" log lines when extracting archives that contain PDF files (for example the Langeoog HEM download) (:issue:`154`).
+  - CSV handler no longer picks up shapefile auxiliary files (``.cpg``, ``.shx``, ``.dbf``, ``.prj``, ``.qpj``, ``.qix``, ``.sbn``, ``.sbx``, ``.fbn``, ``.fbx``, ``.ain``, ``.aih``, ``.ixs``, ``.mxs``, ``.atx``, ``.shp.xml``), which previously failed with "min() iterable argument is empty" (:issue:`155`).
 
 - **Breaking change — canonical output shape**
 
