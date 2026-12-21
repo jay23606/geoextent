@@ -1,4 +1,5 @@
 import pytest
+import requests
 import geoextent.lib.extent as geoextent
 from conftest import NETWORK_SKIP_EXCEPTIONS
 import tempfile
@@ -255,17 +256,9 @@ class TestRepositoryErrorHandling:
         ]
 
         for doi in nonexistent_dois:
-            try:
-                result = geoextent.from_remote(doi, bbox=True)
-                # If it doesn't raise an exception, result should indicate failure
-                if result is not None:
-                    # Some providers might return partial results
-                    assert isinstance(result, dict)
-            except NETWORK_SKIP_EXCEPTIONS as e:
-                pytest.skip(f"Network error: {e}")
-            except Exception:
-                # Any non-network exception is the expected "not found" signal.
-                pass
+            # A nonexistent DOI should raise an HTTP error (404)
+            with pytest.raises(requests.HTTPError):
+                geoextent.from_remote(doi, bbox=True)
 
     def test_repository_with_very_short_timeout(self):
         """Test repository with very short timeout"""

@@ -1,4 +1,5 @@
 import pytest
+import requests
 import geoextent.lib.extent as geoextent
 from help_functions_test import tolerance
 from conftest import NETWORK_SKIP_EXCEPTIONS
@@ -521,19 +522,9 @@ class TestGFZEdgeCases:
             "https://dataservices.gfz.de/10.5880/gfz.0.0.0000.000/nonexistent"
         )
 
-        try:
-            result = geoextent.from_remote(
-                nonexistent_url, bbox=True, download_data=True
-            )
-            # Should either raise exception or return error indicator
-            if result is not None:
-                assert isinstance(result, dict)
-
-        except NETWORK_SKIP_EXCEPTIONS as e:
-            pytest.skip(f"Network error: {e}")
-        except Exception:
-            # Any non-network exception is the expected "not found" signal.
-            pass
+        # A nonexistent dataset should raise an HTTP error (404)
+        with pytest.raises(requests.HTTPError):
+            geoextent.from_remote(nonexistent_url, bbox=True, download_data=True)
 
     def test_gfz_malformed_identifiers(self):
         """Test GFZ with malformed identifiers"""

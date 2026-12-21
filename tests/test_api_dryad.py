@@ -1,4 +1,5 @@
 import pytest
+import requests
 import geoextent.lib.extent as geoextent
 from help_functions_test import tolerance
 from geojson_validator import validate_structure
@@ -335,18 +336,16 @@ class TestDryadEdgeCases:
             "https://datadryad.org/dataset/doi:10.5061/dryad.nonexistent999"
         )
 
-        try:
-            result = geoextent.from_remote(
-                nonexistent_url, bbox=True, download_data=True
-            )
-            # Should either raise exception or return error indicator
-            if result is not None:
-                assert isinstance(result, dict)
+        # A nonexistent dataset should raise an error (HTTP 404 or rate limit)
+        # Note: Dryad sometimes returns rate limiting errors instead of 404
+        from geoextent.lib.content_providers.providers import RateLimitError
 
-        except NETWORK_SKIP_EXCEPTIONS as e:
-            pytest.skip(f"Network error: {e}")
-        except Exception:
-            # Any non-network exception is the expected "not found" signal.
+        try:
+            geoextent.from_remote(nonexistent_url, bbox=True, download_data=True)
+            # If no error, that's unexpected
+            assert False, "Expected an error for nonexistent dataset"
+        except (requests.HTTPError, RateLimitError):
+            # Expected: HTTP 404 for nonexistent dataset or rate limit error
             pass
 
     @pytest.mark.network

@@ -759,25 +759,35 @@ class TestDataverseProvider:
                 cli_output = json.loads(cli_result.stdout)
 
                 # Compare basic structure
+                # CLI output is GeoJSON FeatureCollection with format in geoextent_extraction
+                # API result has format at top level
                 assert (
-                    cli_output["format"] == api_result["format"]
+                    cli_output["geoextent_extraction"]["format"] == api_result["format"]
                 ), "Format should match between CLI and API"
 
                 # Compare bounding boxes if both exist
-                if "envelope" in cli_output and "envelope" in api_result:
-                    cli_bbox = cli_output["envelope"]
-                    api_bbox = api_result["envelope"]
+                # CLI output uses coordinates in GeoJSON format [lon, lat]
+                # API result uses envelope [minlat, minlon, maxlat, maxlon]
+                cli_coords = cli_output["features"][0]["geometry"]["coordinates"][0]
+                api_bbox = api_result["envelope"]
 
-                    # Allow for small floating point differences
-                    for i in range(4):
-                        assert (
-                            abs(cli_bbox[i] - api_bbox[i]) < 0.001
-                        ), f"Bounding box coordinate {i} differs: CLI={cli_bbox[i]}, API={api_bbox[i]}"
+                # Convert CLI coordinates to envelope format for comparison
+                # GeoJSON coords: [[lon1, lat1], [lon2, lat2], [lon3, lat3], [lon4, lat4], ...]
+                lons = [c[0] for c in cli_coords]
+                lats = [c[1] for c in cli_coords]
+                cli_bbox = [min(lats), min(lons), max(lats), max(lons)]
+
+                # Allow for small floating point differences
+                for i in range(4):
+                    assert (
+                        abs(cli_bbox[i] - api_bbox[i]) < 0.001
+                    ), f"Bounding box coordinate {i} differs: CLI={cli_bbox[i]}, API={api_bbox[i]}"
 
                 # Compare CRS if both exist
-                if "crs" in cli_output and "crs" in api_result:
+                # Note: CLI output has CRS in geoextent_extraction, API result has it at top level
+                if "crs" in cli_output["geoextent_extraction"] and "crs" in api_result:
                     assert (
-                        cli_output["crs"] == api_result["crs"]
+                        cli_output["geoextent_extraction"]["crs"] == api_result["crs"]
                     ), "CRS should match between CLI and API"
 
         except NETWORK_SKIP_EXCEPTIONS as e:

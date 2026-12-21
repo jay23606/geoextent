@@ -1,4 +1,5 @@
 import pytest
+import requests
 import geoextent.lib.extent as geoextent
 from help_functions_test import tolerance
 from geojson_validator import validate_structure
@@ -268,19 +269,11 @@ class TestZenodoEdgeCases:
         """Test Zenodo with nonexistent record"""
         nonexistent_doi = "10.5281/zenodo.999999999"
 
-        try:
-            result = geoextent.from_remote(
-                nonexistent_doi, bbox=True, download_data=True
-            )
-            # Should either raise exception or return error indicator
-            if result is not None:
-                assert isinstance(result, dict)
-
-        except NETWORK_SKIP_EXCEPTIONS as e:
-            pytest.skip(f"Network error: {e}")
-        except Exception:
-            # Any non-network exception is the expected "not found" signal.
-            pass
+        # A nonexistent DOI cannot be validated by Zenodo (requires DOI resolution
+        # which fails for nonexistent records), so the provider selection fails
+        # with a clear error message rather than an HTTP error
+        with pytest.raises(Exception, match="Failed to extract from"):
+            geoextent.from_remote(nonexistent_doi, bbox=True, download_data=True)
 
     def test_zenodo_malformed_dois(self):
         """Test Zenodo with malformed DOIs"""

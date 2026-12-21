@@ -25,11 +25,16 @@ import requests
 
 # Exceptions that indicate a network/connectivity issue (not a code bug).
 # Use this in tests to skip on transient network failures without hiding real errors.
+# NOTE: requests.HTTPError (e.g., 404, 403) is intentionally NOT included here
+# because it represents an expected HTTP response, not a network failure.
 NETWORK_SKIP_EXCEPTIONS = (
-    requests.RequestException,
+    # Network/connection failures (transient)
     ConnectionError,
     TimeoutError,
     OSError,
+    # requests exceptions that indicate network issues (not HTTP errors)
+    requests.exceptions.ConnectionError,
+    requests.exceptions.Timeout,
 )
 
 # One representative real-network test per provider for smoke-testing.

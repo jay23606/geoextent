@@ -1,4 +1,5 @@
 import pytest
+import requests
 import geoextent.lib.extent as geoextent
 from help_functions_test import tolerance
 from geojson_validator import validate_structure
@@ -250,19 +251,9 @@ class TestFigshareProvider:
             figshare.validate_provider(nonexistent_url) == True
         )  # URL format is valid
 
-        # But trying to extract should fail gracefully
-        try:
-            result = geoextent.from_remote(
-                nonexistent_url, bbox=True, download_data=True
-            )
-            # Should either raise exception or return error indicator
-            if result is not None:
-                assert isinstance(result, dict)
-        except NETWORK_SKIP_EXCEPTIONS as e:
-            pytest.skip(f"Network error: {e}")
-        except Exception:
-            # Any non-network exception is the expected "not found" signal.
-            pass
+        # But trying to extract should raise an HTTP error (404)
+        with pytest.raises(requests.HTTPError):
+            geoextent.from_remote(nonexistent_url, bbox=True, download_data=True)
 
 
 @pytest.mark.network
