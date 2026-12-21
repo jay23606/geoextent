@@ -4,19 +4,64 @@
 
 ## Supported providers
 
-3. **Content Providers** (in `geoextent/lib/content_providers/`):
-   - Support for extracting data from repositories (Zenodo, InvenioRDM instances, Figshare, 4TU.ResearchData (uses Djehuty platform with Figshare-compatible API, not Figshare itself), Dryad, PANGAEA, OSF, Dataverse, GFZ, ``journals/`` umbrella package (OJS, Janeway, Pensoft — shared meta-tag + JSON-LD parsing for journal article landing pages with the ``ojsGeo`` / ``janeway_geometadata`` plugins; richer-geometry-first priority that prefers JSON-LD ``spatialCoverage`` over bbox-only encodings; lifts the article DOI from the head for ``--external-metadata`` enrichment when the user passed a URL), Opara, Senckenberg, BGR, BAW, MDI-DE, Mendeley Data (file URLs behind a Cloudflare challenge since 2026-12: resolve each file's redirect to S3 with curl_cffi impersonation, then download normally; #142), Wikidata, RADAR, Arctic Data Center, DEIMS-SDR (sites only, metadata-only; tbox from yearEstablished to yearClosed or today; dataset records are gone from DEIMS-SDR since 2026, dataset URLs fail with a clear error, see #140 and the eLTER DAR in #146), eLTER DAR (dar.elter-ri.eu, Invenio with own record types ``datasets`` (DOI 10.71900) and ``external-datasets`` instead of ``/api/records``, so not the InvenioRDM base; extent from ``geoLocations`` points/boxes and ``temporalCoverages``; follows ``alternateIdentifiers`` DOIs and record-level ``externalSourceURI`` (often just a homepage, then skipped) to e.g. B2SHARE, disable with ``--no-follow``; #146), HALO DB (DLR, metadata-only, flight track geometry from GeoJSON search API), GEOMAR Maps (maps.geomar.de expedition URLs only, metadata-only; ship track with longitudes normalised to [-180, 180], researchArea polygon as fallback; time from researchArea dates, webinfo departure/arrival as fallback; leg labels with ``/`` need ``%252F``; bare labels rejected because they collide with OSF ids), GEOMAR OSIS (osis.geomar.de app/API expedition URLs only, numeric ids, metadata-only; MultiPoint of event positions from ``/api/v1/expeditions/{id}/events``, dates from first/last event time; ``planned_area_geojson`` is empty in practice; list endpoint ignores filters), GBIF (metadata-only by default from Registry API; optional DwC-A data download from IPT endpoints), SEANOE (Ifremer/SISMER marine science, REST API metadata extraction and open-access file download; DOI prefix 10.17882), GeoScienceWorld (metadata-only, geoscience journal articles with GeoRef WKT coordinates; uses curl_cffi TLS impersonation for Cloudflare; various publisher DOI prefixes; planned refactor into ``journals/`` tracked in #115), UKCEH (UK Centre for Ecology & Hydrology EIDC, catalogue JSON API metadata extraction and dual download pattern: Apache datastore listing or data-package ZIP; DOI prefix 10.5285), GDI-DE (Geodateninfrastruktur Deutschland, national SDI catalogue with 771k+ records, metadata-only via CSW 2.0.2; geoportal.de URLs and bare UUIDs), STAC (SpatioTemporal Asset Catalog, metadata-only, extracts extent from STAC Collection JSON; supports known STAC API hosts and /stac/ URL patterns), DataONE (Data Observation Network for Earth, metadata-only via CN Solr API, covers ~20 member nodes including KNB, PISCO, EDI/LTER; DOI prefixes 10.5063/, 10.6085/; defers Arctic Data Center/PANGAEA/Dryad to dedicated providers))
-   - ``InvenioRDM`` base provider supporting CaltechDATA, TU Wien, Frei-Data, GEO Knowledge Hub, TU Graz, Materials Cloud Archive, FDAT, DataPLANT ARChive, KTH, Prism, NYU Ultraviolet, B2SHARE (EUDAT)
-   - Includes abstract ``CKANProvider`` base class for CKAN-based repositories (used by Senckenberg and generic CKAN provider)
-   - Generic ``CKAN`` provider for any CKAN instance via dataset URL matching (``https://{host}/dataset/{id}``); known hosts include data.gov.uk, GovData.de, open.canada.ca, data.gov.au, catalog.data.gov; unknown hosts verified via API probe
-   - ``STAC`` (SpatioTemporal Asset Catalog) metadata-only provider for STAC Collections served by any STAC-compliant API; extracts pre-computed ``extent.spatial.bbox`` and ``extent.temporal.interval`` directly from Collection JSON; supports known STAC API hosts (Element84, DLR, Terradue, WorldPop, Lantmateriet, etc.), ``/stac/`` URL path patterns, and JSON content-inspection fallback; handles content negotiation for HTML/JSON servers and open-ended temporal ranges
-   - ``NFDI4Earth`` (NFDI4Earth Knowledge Hub) metadata-only provider for the Cordra-based digital object repository (1.3M+ datasets, 168 repositories, 415K data services); extracts spatial extent (WKT geometry) and temporal ranges from the SPARQL endpoint with Cordra REST API fallback; supports OneStop4All landing page URLs (``onestop4all.nfdi4earth.de/result/{id}``) and direct Cordra object URLs; follows ``landingPage`` to other supported providers (disable with ``--no-follow``)
-   - ``GitHub`` data-download provider for public GitHub repositories; uses Git Trees API (2 API calls per repo) and raw file downloads; supports repository root, branch, and subdirectory URLs; preserves directory structure for co-located files; ``GitHostProvider`` abstract base class enables future git hosting providers
-   - ``GitLab`` data-download provider for public GitLab repositories on gitlab.com and self-hosted instances; uses paginated Repository Tree API and raw file API; supports nested namespace paths (``group/subgroup/project``), ``/-/tree/{ref}/{path}`` URLs, and ``.git`` suffixes; three-stage instance detection: known hosts (20+ research/government instances), hostname heuristic (``gitlab`` in hostname), and API probe fallback; optional ``GITLAB_TOKEN`` for higher rate limits, sent to gitlab.com only (other hosts: ``GEOEXTENT_GIT_TOKENS="host=token,..."``; never in probes or over http; ``PRIVATE-TOKEN`` is dropped on cross-host redirects)
-   - ``Forgejo`` data-download provider for public Forgejo and Gitea repositories (including Codeberg.org, Helmholtz DataHub, DataLad Hub); uses Gitea REST API v1 for paginated tree listing and raw file downloads; three-stage instance detection: known hosts, hostname heuristic (``forgejo`` or ``gitea`` in hostname), and ``/api/v1/version`` probe fallback; optional ``FORGEJO_TOKEN`` for higher rate limits, sent to codeberg.org only (other hosts: ``GEOEXTENT_GIT_TOKENS``)
-   - ``SoftwareHeritage`` data-download provider for the universal software archive (Inria + UNESCO); supports persistent SWHIDs (``swh:1:dir:...``, ``swh:1:ori:...``, ``swh:1:rev:...``, ``swh:1:cnt:...``, ``swh:1:snp:...``, ``swh:1:rel:...``), browse URLs (``archive.softwareheritage.org``), and SWHID qualifiers (``origin=``, ``path=``); resolves through API chain (origin → visit → snapshot → revision → directory); optional ``SWH_TOKEN`` for 1200 req/hr (120 anonymous)
-   - ``RemoteRaster`` metadata-only provider for direct HTTP(S) URLs to GeoTIFF/COG files; reads raster headers via GDAL ``/vsicurl/`` without downloading the full file; matches URLs ending in ``.tif`` or ``.tiff``; positioned last in provider list as catch-all
-   - BGR, BAW, and MDI-DE all use CSW 2.0.2 with ISO 19115/19139 metadata via OWSLib; MDI-DE additionally supports WFS-based data download
+Providers are listed in registration / priority order (the order of
+`_get_content_providers()` in `geoextent/lib/extent.py`). **Metadata extent**
+reflects the `supports_metadata_extraction` property: `yes` = extent can be read
+from repository metadata alone (no download needed for the extent), `no` = files
+must be downloaded. Platform / API and notes summarise each provider.
+
+<!-- Source: rebuilt from the previous list + code introspection, 2026-12-21 -->
+
+| Provider | Metadata extent | Platform / API | Notes & gotchas |
+|---|---|---|---|
+| `Wikidata` | yes | Wikidata API | Geographic entities (Q-numbers); checked first so Q-numbers never hit a DOI provider. |
+| `Dryad` | no | Dryad REST API | Data download. |
+| `FourTU` | yes | Djehuty (Figshare-compatible API) | 4TU.ResearchData; not Figshare itself; ordered before `Figshare`. |
+| `Figshare` | yes | Figshare REST API | Data download. |
+| `Zenodo` | yes | InvenioRDM | Thin subclass of `InvenioRDM`. |
+| `InvenioRDM` | yes | InvenioRDM | Generic base; also backs CaltechDATA, TU Wien, Frei-Data, GEO Knowledge Hub, TU Graz, Materials Cloud Archive, FDAT, DataPLANT ARChive, KTH, Prism, NYU Ultraviolet, B2SHARE (EUDAT). |
+| `Pangaea` | yes | PANGAEA API | Data download (pangaeapy). |
+| `OSF` | no | OSF API (osfclient) | Data download (osfclient). |
+| `Dataverse` | no | Dataverse REST API | Data download. |
+| `GFZ` | no | GFZ Data Services (DataCite) | dataservices.gfz.de; newer DOI forms + DataCite metadata extents tracked in #153. |
+| `RADAR` | no | RADAR (FIZ Karlsruhe) | File list read from the landing page + folder listing. |
+| `ArcticDataCenter` | yes | arcticdata.io API | NSF Arctic Data Center. |
+| `DataOne` | yes | DataONE CN Solr API | ~20 member nodes (KNB, PISCO, EDI/LTER); DOI 10.5063/, 10.6085/; defers Arctic Data Center/PANGAEA/Dryad to dedicated providers. |
+| `GBIF` | yes | GBIF Registry API + IPT | Metadata-only by default; optional DwC-A data download from IPT endpoints. |
+| `Pensoft` | yes | Journal landing pages (JSON-LD) | `journals/` umbrella; richer-geometry-first priority. |
+| `BGR` | yes | CSW 2.0.2 (OWSLib) | Ordered before `Opara` (both accept UUIDs). |
+| `BAW` | yes | CSW 2.0.2 (OWSLib) | BAW-Datenrepository (Bundesanstalt für Wasserbau). |
+| `MDIDE` | yes | CSW 2.0.2 (OWSLib) | Marine Daten-Infrastruktur Deutschland; also supports WFS-based download. |
+| `GDIDE` | yes | CSW 2.0.2 | GDI-DE national SDI catalogue, 771k+ records, metadata-only; geoportal.de URLs and bare UUIDs. |
+| `Opara` | no | Opara API | Data download. |
+| `Senckenberg` | yes | CKAN (`CKANProvider` base) | — |
+| `DEIMSSDR` | yes | DEIMS-SDR API | Sites only, metadata-only; tbox from yearEstablished to yearClosed (or today); dataset records gone since 2026, dataset URLs fail with a clear error (#140). |
+| `ELTERDAR` | yes | eLTER DAR (Invenio, own record types) | dar.elter-ri.eu; `datasets` (DOI 10.71900) + `external-datasets`; extent from geoLocations/temporalCoverages; follows alternateIdentifiers + externalSourceURI (`--no-follow`); #146. |
+| `CKAN` | yes | CKAN | Generic, any instance via dataset URL; known hosts data.gov.uk, GovData.de, open.canada.ca, data.gov.au, catalog.data.gov; unknown hosts via API probe. |
+| `MendeleyData` | no | Mendeley Data API | File URLs behind a Cloudflare challenge since 2026-12; resolve each redirect to S3 with curl_cffi impersonation (#142). |
+| `NFDI4Earth` | yes | Cordra + SPARQL | Knowledge Hub; WKT geometry + temporal from SPARQL with Cordra REST fallback; OneStop4All landing pages; follows landingPage (`--no-follow`). |
+| `HALODB` | yes | GeoJSON search API | DLR aircraft research database; metadata-only; flight track geometry. |
+| `GEOMARMaps` | yes | maps.geomar.de | Expedition URLs only, metadata-only; ship track longitudes normalised to [-180, 180], researchArea polygon fallback; leg labels with `/` need `%252F`; bare labels rejected (collide with OSF ids). |
+| `OSIS` | yes | osis.geomar.de | Expedition URLs only (numeric ids), metadata-only; MultiPoint of event positions from `/api/v1/expeditions/{id}/events`; `planned_area_geojson` empty in practice; list endpoint ignores filters. |
+| `SEANOE` | yes | SEANOE REST API | Ifremer/SISMER marine science; metadata extraction + open-access file download; DOI 10.17882. |
+| `GeoScienceWorld` | yes | GSW / GeoRef | Metadata-only; GeoRef WKT coordinates; curl_cffi TLS impersonation for Cloudflare; refactor into `journals/` tracked in #115. |
+| `OJS` | yes | OJS landing pages | `journals/` umbrella; unambiguous generator meta-tag fingerprint; ordered before Janeway. |
+| `Janeway` | yes | Janeway landing pages | `journals/` umbrella; `janeway_geometadata` plugin; broader fingerprint. |
+| `UKCEH` | yes | UKCEH EIDC catalogue JSON API | Metadata extraction + dual download (Apache datastore listing or data-package ZIP); DOI 10.5285. |
+| `STAC` | yes | STAC Collection JSON | Metadata-only; `extent.spatial.bbox` + `extent.temporal.interval`; known hosts (Element84, DLR, Terradue, WorldPop, Lantmateriet), `/stac/` patterns, JSON fallback; open-ended temporal ranges; ordered late (broad `/collections/` match). |
+| `GitHub` | no | GitHub Git Trees API | Data download; raw files; root/branch/subdirectory URLs; preserves directory structure; `GitHostProvider` base. |
+| `GitLab` | no | GitLab Repository Tree API | Data download; gitlab.com + self-hosted; nested namespaces; `/-/tree/` URLs; three-stage instance detection; optional `GITLAB_TOKEN` (gitlab.com only; others `GEOEXTENT_GIT_TOKENS`). |
+| `Forgejo` | no | Gitea REST API v1 | Data download; Forgejo/Gitea (Codeberg, Helmholtz DataHub, DataLad Hub); three-stage detection; optional `FORGEJO_TOKEN` (codeberg.org only; others `GEOEXTENT_GIT_TOKENS`). |
+| `SoftwareHeritage` | no | SWH API | Data download; SWHIDs + browse URLs; resolves origin→visit→snapshot→revision→directory; optional `SWH_TOKEN` (1200 req/hr vs 120 anonymous). |
+| `RemoteRaster` | yes | GDAL `/vsicurl/` | Metadata-only; reads GeoTIFF/COG headers via `/vsicurl/` without full download; matches `.tif`/`.tiff`; last in list (catch-all). |
+
+Base / shared classes (not registered directly): `ContentProvider`
+(`providers.py`, the abstract base), `InvenioRDM` (also backs Zenodo),
+`CKANProvider` (backs Senckenberg and the generic CKAN provider),
+`GitHostProvider` (backs GitHub / GitLab / Forgejo), and the `journals/`
+`JournalProvider` umbrella (OJS, Janeway, Pensoft — shared meta-tag +
+JSON-LD parsing for journal article landing pages, richer-geometry-first
+priority, lifts the article DOI from the head for `--external-metadata`).
 
 ## HTTP requests
 

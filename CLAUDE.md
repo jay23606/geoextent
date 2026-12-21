@@ -2,11 +2,19 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+<!-- Source: own rule (2026-12-21) -->
+
+> **Durable contracts only.** This file records stable conventions and contracts
+> that outlive any single session. Transient state, in-progress work, and
+> "this session" status belong in the local, untracked queue
+> `.claude/continuation.md` (see *Development Queue* below), never here. If you
+> find session-bound language in this file, it is stale — move it to the queue.
+
 ## Project Overview
 
 geoextent is a Python library for extracting geospatial extent (bounding boxes and temporal extents) from files and directories containing geospatial data. It supports multiple formats including GeoJSON, CSV, Shapefile, and GeoTIFF files.
 
-**Repository:** The main development repository is [nuest/geoextent](https://github.com/nuest/geoextent) (`origin` remote). The [o2r-project/geoextent](https://github.com/o2r-project/geoextent) fork is the deprecated project repository. Current issues are tracked at `nuest/geoextent`, undless specific issued are referenced from the earlier version.
+**Repository:** The main development repository is [nuest/geoextent](https://github.com/nuest/geoextent) (`origin` remote). The [o2r-project/geoextent](https://github.com/o2r-project/geoextent) fork is the deprecated project repository. Current issues are tracked at `nuest/geoextent`, unless specific issues are referenced from the earlier version.
 
 ## API Stability
 
@@ -105,14 +113,14 @@ geoextent uses two coordinate order modes:
 
 ### Internal Function Contracts
 
-- `bbox_merge()` and `convex_hull_merge()`: return canonical `GeospatialExtent` (see below). Accept legacy or canonical entries on input.
+- `bbox_merge()` and `convex_hull_merge()`: read canonical `GeospatialExtent` entries from the metadata dict and return a canonical `GeospatialExtent` (see below).
 - All coordinate transformations use `[longitude, latitude]` order internally
-- Handler modules historically return `{bbox: [minlon, minlat, maxlon, maxlat], crs}`; migrated handlers (currently `handle_csv`) build canonical `GeospatialExtent` internally and convert to the legacy handler shape at their public boundary via `to_legacy_handler`.
+- Handler modules produce a canonical `GeospatialExtent` directly at their public boundary (e.g. `handle_csv` returns `make_extent(envelope=...)`); the legacy `{bbox, crs}` handler shape and the `to_legacy_handler` shim were removed in commit `0e582b9`.
 - `bbox_to_wkb()` / `convex_hull_coords_to_wkb()`: Always use `ogr.wkbNDR` (little-endian)
 
-### Canonical GeospatialExtent (in progress)
+### Canonical GeospatialExtent
 
-Migration target: replace the four ad-hoc bbox shapes (4-tuple list, list-of-pairs ring, GeoJSON Polygon dict, 4-tuple + parallel `convex_hull_coords`) **and** the previously-detached `tbox` field with a single `GeospatialExtent` TypedDict defined in `geoextent/lib/geospatial_extent.py`. The type carries both the spatial and the temporal extent; all fields are optional so spatial-only, temporal-only, and combined extracts are all valid:
+All extent data — internal and public — uses the single canonical `GeospatialExtent` TypedDict in `geoextent/lib/geospatial_extent.py`. It carries both the spatial and the temporal extent; all fields are optional, so spatial-only, temporal-only, and combined extracts are all valid:
 
 ```python
 class GeospatialExtent(TypedDict, total=False):
@@ -124,27 +132,11 @@ class GeospatialExtent(TypedDict, total=False):
     crs_wkt: str            # internal-only — same lifecycle as crs
 ```
 
-**CRS in output**: the public output never contains a `crs` field. geoextent transforms every input to EPSG:4326 internally, which RFC 7946 already mandates for GeoJSON output.
+Contract notes:
 
-**Conversion helpers** (in `geoextent.lib.geospatial_extent`):
-
-- `to_canonical(legacy_dict)` — normalises any of the four legacy bbox shapes into `GeospatialExtent`. Preserves `crs`/`crs_wkt` for the handler boundary.
-- `to_legacy(extent)` — emits the *merge shape* (`bbox` is the GeoJSON Polygon dict when `convex_hull=True`).
-- `to_legacy_handler(extent)` — emits the *handler shape* (4-tuple `bbox` envelope + separate `convex_hull_coords` ring).
-
-The two legacy shapes (handler vs merge) are a historical quirk that the canonical removes; both `to_legacy*` helpers exist to keep the pipeline working during the incremental migration.
-
-**Pilot status (this session)**: the type exists, both merge functions produce canonical and are wrapped with `to_legacy(...)` at all call sites. `handle_csv` produces canonical internally and converts to the legacy handler shape at its public boundary. Other handlers and providers, the `from_*` public output, and the rest of the test suite still use the legacy shape. Public-API flip and remaining handler/provider migrations are scheduled as follow-up sessions.
-
-**Next-step contract: rip out the legacy shapes.** The pilot's compatibility shims (`to_legacy`, `to_legacy_handler`, `_adapt_entry_for_merge`, and the four-shape branch in `to_canonical`) exist only to keep the test suite green during the staged migration. The follow-up session that flips the public API MUST also:
-
-- delete `to_legacy` and `to_legacy_handler` and unwrap every callsite that wraps a merge result;
-- delete `_adapt_entry_for_merge` and have merges read canonical entries directly;
-- simplify `to_canonical` to a single canonical-passthrough (the legacy-shape detection branches go away because no caller produces legacy anymore);
-- migrate every remaining handler and provider to produce `GeospatialExtent` directly — no handler-internal "build canonical then convert to legacy" pattern survives;
-- update every test that reads `result["bbox"]` / `result["crs"]` to read `result["envelope"]` / `result["geometry"]`.
-
-Internal breaking changes are explicitly permitted; the goal is a single shape with no shims.
+- **Public output** uses `envelope` / `geometry` (plus `tbox` when present). The legacy `bbox` / `crs` handler shapes and the `to_legacy` / `to_legacy_handler` / `_adapt_entry_for_merge` shims were removed in commit `0e582b9` ("refactor to single internal geo representation"); do not reintroduce them.
+- **`crs` is internal-only.** `crs` / `crs_wkt` exist solely for the handler → `compute_bbox_wgs84` boundary and are stripped after the WGS84 transform. The public output never contains a `crs` field: geoextent transforms every input to EPSG:4326 internally, which RFC 7946 already mandates for GeoJSON output.
+- **Building / normalising extents:** use `make_extent(...)` to construct one and `to_canonical(extent)` to enforce its invariants (fills `geometry` from `envelope` or vice versa, drops empty payloads). Since the migration every producer emits canonical directly, so `to_canonical` no longer translates legacy shapes; `bbox_merge` / `convex_hull_merge` read canonical entries and return canonical.
 
 ## Development Commands
 
@@ -261,10 +253,10 @@ When adding a new content provider or file format handler, it must be registered
 
 1. **`geoextent/lib/content_providers/__init__.py`** — import the module and add to `__all__`
 2. **`geoextent/lib/extent.py`** — add to `_get_content_providers()` list (ordering matters for provider priority)
-3. **Provider class** — add `provider_info()` classmethod (features.py reads it automatically)
+3. **Provider class** — add `provider_info()` classmethod (features.py reads it automatically); for a provider that can read extent from metadata alone, override the `supports_metadata_extraction` property to return `True`
 4. **Tests** — mark the new test file's network tests with `@pytest.mark.network` (or `pytestmark` for the module) and add one sample test to `_PROVIDER_SAMPLE_TESTS` in `tests/conftest.py`
 5. **`docs/source/changelog.rst`** — add changelog entry under "Unreleased"
-6. **`CLAUDE.md`** — update the content providers list in the Architecture Overview section
+6. **`geoextent/lib/content_providers/CLAUDE.md`** — add the provider to the supported-providers table there (it moved out of the root Architecture Overview on 2026-12-07)
 
 For **journal-platform** providers (anything that scrapes article landing
 pages), drop the new module into ``geoextent/lib/content_providers/journals/``
