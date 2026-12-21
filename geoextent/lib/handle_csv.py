@@ -123,11 +123,35 @@ def check_file_supported(filepath, **_kwargs):
     vector_extensions = {".kml", ".gml", ".gpx", ".shp", ".gpkg", ".geojson", ".json"}
     raster_extensions = {".tif", ".tiff", ".asc", ".jp2", ".png", ".jpg", ".jpeg"}
     pointcloud_extensions = {".las", ".laz"}
+    # Shapefile sidecar files (issue #155): these belong to a shapefile and
+    # must not be parsed as CSV. GDAL's CSV driver opens text sidecars such
+    # as .cpg, which then fail with "min() iterable argument is empty".
+    # ".shp.xml" is not returned by splitext (it yields ".xml"), so the full
+    # suffix is checked separately below.
+    shapefile_aux_extensions = {
+        ".cpg",
+        ".shx",
+        ".dbf",
+        ".prj",
+        ".qpj",
+        ".qix",
+        ".sbn",
+        ".sbx",
+        ".fbn",
+        ".fbx",
+        ".ain",
+        ".aih",
+        ".ixs",
+        ".mxs",
+        ".atx",
+    }
 
     if (
         extension in vector_extensions
         or extension in raster_extensions
         or extension in pointcloud_extensions
+        or extension in shapefile_aux_extensions
+        or filepath.lower().endswith(".shp.xml")
     ):
         logger.debug(f"File {filepath} has extension {extension}, skipping CSV handler")
         return False

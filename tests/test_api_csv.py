@@ -726,3 +726,54 @@ class TestCSVSpaceSeparatedDatetime:
         path = self._write(tmp_path, ["2024-08-16 02:54:00", "2024-08-16 03:10:30"])
         result = geoextent.from_file(path, tbox=True, time_format="iso8601")
         assert result["tbox"] == ["2024-08-16T02:54:00Z", "2024-08-16T03:10:30Z"]
+
+
+class TestShapefileAuxiliaryExclusion:
+    """Shapefile sidecar files must not be parsed as CSV (issue #155).
+
+    GDAL's CSV driver opens text sidecars such as ``.cpg`` without
+    complaints, and the extraction then fails downstream with
+    ``min() iterable argument is empty``. The CSV handler must reject
+    shapefile auxiliary files by extension, like it already rejects
+    ``.shp`` and other vector formats.
+    """
+
+    @pytest.mark.parametrize(
+        "extension",
+        [
+            ".cpg",
+            ".shx",
+            ".dbf",
+            ".prj",
+            ".qpj",
+            ".qix",
+            ".sbn",
+            ".sbx",
+            ".fbn",
+            ".fbx",
+            ".ain",
+            ".aih",
+            ".ixs",
+            ".mxs",
+            ".atx",
+            ".shp.xml",
+        ],
+    )
+    def test_csv_handler_rejects_shapefile_aux_extensions(self, tmp_path, extension):
+        import geoextent.lib.handle_csv as handle_csv
+
+        aux_file = tmp_path / f"layer{extension}"
+        aux_file.write_text("UTF-8")
+        assert not handle_csv.check_file_supported(
+            str(aux_file)
+        ), f"{extension} is a shapefile sidecar and must not be claimed by the CSV handler"
+
+    def test_lone_cpg_sidecar_is_not_extracted(self):
+        """Regression for #155: a ``.cpg`` file (e.g. from a GFZ dataset
+        with a shapefile) used to be claimed by the CSV handler and fail
+        with ``min() iterable argument is empty``. No handler claims the
+        sidecar on its own, so the extraction returns None instead."""
+        result = extract_bbox_and_tbox(
+            "tests/testdata/shapefile/Abgrabungen_Kreis_Kleve_Shape.cpg"
+        )
+        assert_empty_result(result)
