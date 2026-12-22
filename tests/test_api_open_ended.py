@@ -103,8 +103,13 @@ class TestOpenEndedDetection:
         )
         assert handle_vector.get_temporal_extent(path) is None
 
-    def test_partial_null_end_makes_range_open_ended(self, tmp_path):
-        """One null end among features makes the whole range open-ended."""
+    def test_partial_null_end_uses_valid_end_date(self, tmp_path):
+        """If ANY end-named field has a valid value, use it (don't treat as open-ended).
+
+        Per user decision (2026-12-22): if one end-named field has a valid value
+        then that should be used. Only treat as open-ended if ALL values in
+        end-named fields are null.
+        """
         path = _write_geojson(
             str(tmp_path / "partial_null.geojson"),
             [
@@ -113,7 +118,8 @@ class TestOpenEndedDetection:
             ],
         )
         tbox = handle_vector.get_temporal_extent(path)
-        assert tbox == ["2017-01-01", None]
+        # With at least one valid end date, use the maximum (not open-ended)
+        assert tbox == ["2017-01-01", "2020-06-30"]
 
 
 class TestOpenEndedApi:

@@ -587,10 +587,14 @@ def _get_bounding_box_impl(file_path, chunk_size=50000):
                         "The csv file from " + file_path + " has no BoundingBox"
                     )
                 else:
-                    spatial_extent["min_lat"].append(min(spatial_lat_extent))
-                    spatial_extent["max_lat"].append(max(spatial_lat_extent))
-                    spatial_extent["min_lon"].append(min(spatial_lon_extent))
-                    spatial_extent["max_lon"].append(max(spatial_lon_extent))
+                    # Only append min/max if the extent list is non-empty
+                    # to avoid min([]) crashes on partial coordinate data
+                    if spatial_lat_extent:
+                        spatial_extent["min_lat"].append(min(spatial_lat_extent))
+                        spatial_extent["max_lat"].append(max(spatial_lat_extent))
+                    if spatial_lon_extent:
+                        spatial_extent["min_lon"].append(min(spatial_lon_extent))
+                        spatial_extent["max_lon"].append(max(spatial_lon_extent))
 
                 chunk = [header]
 
@@ -607,10 +611,14 @@ def _get_bounding_box_impl(file_path, chunk_size=50000):
                     "The csv file from " + file_path + " has no BoundingBox"
                 )
             else:
-                spatial_extent["min_lat"].append(min(spatial_lat_extent))
-                spatial_extent["max_lat"].append(max(spatial_lat_extent))
-                spatial_extent["min_lon"].append(min(spatial_lon_extent))
-                spatial_extent["max_lon"].append(max(spatial_lon_extent))
+                # Only append min/max if the extent list is non-empty
+                # to avoid min([]) crashes on partial coordinate data
+                if spatial_lat_extent:
+                    spatial_extent["min_lat"].append(min(spatial_lat_extent))
+                    spatial_extent["max_lat"].append(max(spatial_lat_extent))
+                if spatial_lon_extent:
+                    spatial_extent["min_lon"].append(min(spatial_lon_extent))
+                    spatial_extent["max_lon"].append(max(spatial_lon_extent))
 
         bbox = [
             min(spatial_extent["min_lon"]),

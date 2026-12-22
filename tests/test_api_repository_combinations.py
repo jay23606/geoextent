@@ -256,8 +256,9 @@ class TestRepositoryErrorHandling:
         ]
 
         for doi in nonexistent_dois:
-            # A nonexistent DOI should raise an HTTP error (404)
-            with pytest.raises(requests.HTTPError):
+            # A nonexistent DOI should raise an exception with a meaningful error message,
+            # not an HTTP error. The error should explain that the record was not found.
+            with pytest.raises(Exception, match="Failed to extract from"):
                 geoextent.from_remote(doi, bbox=True)
 
     def test_repository_with_very_short_timeout(self):

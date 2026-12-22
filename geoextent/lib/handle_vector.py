@@ -187,7 +187,9 @@ def get_temporal_extent(
             pass
         else:
             datetime_list = []
-            open_ended = False
+            end_datetime_list = []  # Valid end dates from end-named fields
+            has_null_in_end_field = False
+
             for time_feature in match_list:
                 time_list = []
                 null_count = 0
@@ -195,20 +197,15 @@ def get_temporal_extent(
                     time = feat.GetField(time_feature)
                     if time is not None:
                         time_list.append(time)
+                        # Track valid end dates separately
+                        if _is_end_field(time_feature):
+                            end_datetime_list.append(time)
                     else:
                         null_count += 1
+                        # Note nulls in end-named fields
+                        if _is_end_field(time_feature):
+                            has_null_in_end_field = True
                 layer.ResetReading()
-
-                # A null in an end-named field is an open-ended range marker
-                # (STAC ``end_time: null``), not a missing value (issue #157).
-                if null_count > 0 and _is_end_field(time_feature):
-                    open_ended = True
-                    logger.debug(
-                        "File {} / Layer {}: {} has {} null value(s); "
-                        "treating temporal extent as open-ended".format(
-                            filepath, layer, time_feature, null_count
-                        )
-                    )
 
                 if len(time_list) != 0:
                     parsed_time = hf.date_parser(time_list)
@@ -241,19 +238,36 @@ def get_temporal_extent(
         out_fmt = hf.resolve_time_format(time_format)
         start = min(datetime_list).strftime(out_fmt)
 
-        if not open_ended:
+        # H1 fix: If ANY end-named field has at least one valid (non-null) value,
+        # use the maximum of all datetime values as the end date. Only treat as
+        # open-ended if ALL values in ALL end-named fields are null.
+        # This preserves known end dates while documenting that some records had nulls.
+        if end_datetime_list:
+            # We have at least one valid end date from an end-named field
+            logger.debug(
+                "File {} / Layer {}: end-named field has {} valid value(s) "
+                "(some records may have null end dates)".format(
+                    filepath, layer, len(end_datetime_list)
+                )
+            )
             return [start, max(datetime_list).strftime(out_fmt)]
 
-        if open_ended_handling == "omit":
-            logger.debug(
-                "File {} has an open-ended temporal extent; "
-                "open_ended_handling='omit' drops it".format(filepath)
-            )
-            return None
-        if open_ended_handling == "current":
-            return [start, datetime.date.today().strftime(out_fmt)]
-        # "none" (default): keep the open end as None in the tbox.
-        return [start, None]
+        # No valid end dates from end-named fields - check if this is open-ended
+        if has_null_in_end_field:
+            # All end-named field values were null - this is truly open-ended
+            if open_ended_handling == "omit":
+                logger.debug(
+                    "File {} has an open-ended temporal extent; "
+                    "open_ended_handling='omit' drops it".format(filepath)
+                )
+                return None
+            if open_ended_handling == "current":
+                return [start, datetime.date.today().strftime(out_fmt)]
+            # "none" (default): keep the open end as None in the tbox.
+            return [start, None]
+
+        # No end-named fields or no nulls - just use max of all dates
+        return [start, max(datetime_list).strftime(out_fmt)]
 
 
 def get_bounding_box(filepath, **_kwargs):
