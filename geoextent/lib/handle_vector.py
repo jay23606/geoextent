@@ -106,9 +106,13 @@ def check_file_supported(filepath, **_kwargs):
     try:
         # Suppress GDAL diagnostic messages during format detection (issue #154).
         # GDAL's PDF driver emits 'Headers Error' for non-geospatial PDFs in archives.
-        with gdal.quiet_errors():
+        # Use PushErrorHandler/PopErrorHandler for GDAL <3.7 compatibility.
+        gdal.PushErrorHandler()
+        try:
             file = gdal.OpenEx(filepath)
             driver = file.GetDriver().ShortName
+        finally:
+            gdal.PopErrorHandler()
     except:
         logger.debug(
             "File {} is NOT supported by handle_vector module".format(filepath)

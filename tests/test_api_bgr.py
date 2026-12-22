@@ -687,3 +687,52 @@ class TestBGRDownloadFiles:
         )
 
         assert batches and batches[0]["progress_callback"] is callback
+
+
+class TestBGRPDFArchives:
+    """Regression test for issue #154: BGR PDF archives should not print 'Headers Error' log lines.
+
+    When BGR downloads archives containing PDFs (e.g., Langeoog HEMINV), GDAL's OpenEx()
+    attempts to open all files, including non-geospatial PDFs. GDAL's PDF driver emits
+    'Headers Error' diagnostic messages for these files. This test verifies that the
+    error handler suppression works correctly.
+    """
+
+    def test_check_file_supported_suppresses_gdal_errors(self, tmp_path, caplog):
+        """Test that check_file_supported suppresses GDAL diagnostic messages.
+
+        This is a regression test for issue #154. Without the fix, GDAL's PDF driver
+        would emit 'Headers Error' messages to the log when attempting to open
+        non-geospatial files during format detection.
+        """
+        import logging
+        from osgeo import gdal
+        from geoextent.lib.handle_vector import check_file_supported as check_vector
+        from geoextent.lib.handle_raster import check_file_supported as check_raster
+
+        # Create a simple text file (not a valid geospatial file)
+        # GDAL will attempt to open it and emit diagnostic messages
+        test_file = tmp_path / "not_geospatial.txt"
+        test_file.write_text("This is not a geospatial file")
+
+        # Set up logging to capture GDAL messages
+        with caplog.at_level(logging.DEBUG, logger="geoextent"):
+            # These should return False (not supported) without logging GDAL errors
+            vector_result = check_vector(str(test_file))
+            raster_result = check_raster(str(test_file))
+
+        # Both should return False (not supported)
+        assert vector_result == False, "Text file should not be supported as vector"
+        assert raster_result == False, "Text file should not be supported as raster"
+
+        # Verify no GDAL error messages were logged
+        # The fix should suppress GDAL's "Headers Error" and similar diagnostics
+        error_messages = [
+            record
+            for record in caplog.records
+            if "Headers Error" in record.message or "header" in record.message.lower()
+        ]
+        assert len(error_messages) == 0, (
+            f"GDAL error messages should be suppressed, but found: "
+            f"{[m.message for m in error_messages]}"
+        )
