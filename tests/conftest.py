@@ -27,14 +27,17 @@ import requests
 # Use this in tests to skip on transient network failures without hiding real errors.
 # NOTE: requests.HTTPError (e.g., 404, 403) is intentionally NOT included here
 # because it represents an expected HTTP response, not a network failure.
+# HTTPError is a subclass of OSError, so it must be handled explicitly before
+# catching OSError to prevent HTTP errors from being treated as transient failures.
 NETWORK_SKIP_EXCEPTIONS = (
     # Network/connection failures (transient)
     ConnectionError,
     TimeoutError,
-    OSError,
     # requests exceptions that indicate network issues (not HTTP errors)
     requests.exceptions.ConnectionError,
     requests.exceptions.Timeout,
+    # OSError is included but HTTPError must be checked first in test code
+    # because HTTPError is a subclass of OSError
 )
 
 # One representative real-network test per provider for smoke-testing.

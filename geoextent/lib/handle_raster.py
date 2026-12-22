@@ -27,8 +27,11 @@ def check_file_supported(filepath, **_kwargs):
 
     logger.info(filepath)
     try:
-        file = gdal.OpenEx(filepath)
-        driver = file.GetDriver().ShortName
+        # Suppress GDAL diagnostic messages during format detection (issue #154).
+        # GDAL's PDF driver emits 'Headers Error' for non-geospatial PDFs in archives.
+        with gdal.quiet_errors():
+            file = gdal.OpenEx(filepath)
+            driver = file.GetDriver().ShortName
     except:
         logger.debug(
             "File {} is NOT supported by handle_raster module".format(filepath)

@@ -65,11 +65,12 @@ class GeospatialExtent(TypedDict, total=False):
     """``True`` iff ``geometry`` was computed as a convex hull (not just
     derived from the envelope rectangle)."""
 
-    tbox: list[str]
+    tbox: list[str | None]
     """Temporal extent as a 2-element ``[start, end]`` list of ISO date
     strings (or signed-year strings for deep-time inputs — see
-    ``CLAUDE.md``). Same format ``tbox_merge`` produces and the public
-    output exposes today."""
+    ``CLAUDE.md``). The end may be ``None`` for open-ended ranges
+    (``end_time: null`` in STAC/GeoJSON — issue #157). Same format
+    ``tbox_merge`` produces and the public output exposes."""
 
     crs: str
     """**Internal-only.** EPSG code as a string, or ``"4326"``.

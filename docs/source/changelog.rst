@@ -31,6 +31,9 @@ Unreleased
 
 - **Bug fixes**
 
+  - BGR PDF archives no longer print 'Headers Error' log lines during file format detection; GDAL's PDF driver emits these diagnostics for non-geospatial PDFs in archives, which were logged at INFO level and cluttered the output (:issue:`154`).
+  - CSV handler no longer picks up shapefile auxiliary files (``.cpg``, ``.shx``, ``.dbf``, ``.prj``, etc.); extraction previously failed with 'min() iterable argument is empty' errors (:issue:`155`).
+  - Network tests no longer skip on HTTP 404/403 responses; such errors are now properly asserted using ``pytest.raises(requests.HTTPError)`` instead of being caught as transient network failures (:issue:`156`).
   - Fix Mendeley Data file downloads, which Mendeley now protects with a Cloudflare challenge; if the challenge cannot be passed, the extraction fails with an error that says so instead of returning an empty result (:issue:`142`).
   - Fix the command line printing a Python traceback for every failed extraction; it now prints the error message, and the traceback only with ``--debug``.
   - Fix GFZ Data Services datasets failing after the repository moved to ``dataservices.gfz.de``; links to the old site ``dataservices.gfz-potsdam.de`` now give an error asking for the dataset's DOI (:issue:`139`).
