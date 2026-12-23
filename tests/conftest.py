@@ -16,13 +16,18 @@ Usage:
     pytest -m provider_sample                  # one network test per provider
     pytest -m "network and not large_download" # network tests without big downloads
     pytest -m ""                               # everything
+
+Set ``GEOEXTENT_TEST_TRIES`` to change how often a request is sent to a server
+that does not answer (CI uses 2, so that services that are down cost less time).
 """
 
+import os
 import socket
 
 import pytest
 import requests
 
+from geoextent.lib.content_providers import providers
 from geoextent.lib.content_providers.providers import RateLimitError
 from geoextent.lib.exceptions import ServiceUnavailableError
 
@@ -92,6 +97,13 @@ _PROVIDER_SAMPLE_TESTS = {
     "test_zenodo_laz_utm32n_asiago",
     "test_remote_raster_metadata_only_extraction",
 }
+
+
+def pytest_configure():
+    """Apply ``GEOEXTENT_TEST_TRIES`` (also runs in every xdist worker)."""
+    tries = os.environ.get("GEOEXTENT_TEST_TRIES")
+    if tries:
+        providers.NO_ANSWER_TRIES = int(tries)
 
 
 @pytest.hookimpl(tryfirst=True)

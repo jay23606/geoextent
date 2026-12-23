@@ -9,10 +9,13 @@ import threading
 import time
 from unittest import mock
 
+import conftest
 import pytest
 import requests
 from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
+from geoextent.lib.content_providers import providers
 from geoextent.lib.content_providers.providers import (
     DEFAULT_CONNECT_TIMEOUT,
     DEFAULT_READ_TIMEOUT,
@@ -71,6 +74,53 @@ class TestDefaultTimeouts:
             server.close()
         # Retries may repeat the wait a few times, but it stays bounded
         assert time.monotonic() - start < 10
+
+
+class TestTriesWithoutAnswer:
+    """How often a request is sent if the server does not answer (or fails)."""
+
+    @pytest.fixture
+    def count_tries(self, monkeypatch):
+        """Request a local server that hangs up or answers; returns the tries."""
+        monkeypatch.setattr(Retry, "sleep", lambda self, response=None: None)
+
+        def count(answer):
+            tries = []
+            with socket.create_server(("127.0.0.1", 0), backlog=8) as server:
+
+                def serve():
+                    while True:
+                        try:
+                            conn, _ = server.accept()
+                        except OSError:
+                            return  # server closed
+                        with conn:
+                            tries.append(conn.recv(4096))
+                            conn.sendall(answer)
+
+                threading.Thread(target=serve, daemon=True).start()
+                url = f"http://127.0.0.1:{server.getsockname()[1]}/"
+                try:
+                    providers.create_session().get(url)
+                except requests.ConnectionError:
+                    pass
+            return len(tries)
+
+        return count
+
+    def test_four_tries_by_default(self, count_tries):
+        assert count_tries(b"") == 4
+
+    def test_tries_can_be_limited_for_a_test_run(self, count_tries, monkeypatch):
+        monkeypatch.setattr(providers, "NO_ANSWER_TRIES", 4)
+        monkeypatch.setenv("GEOEXTENT_TEST_TRIES", "2")
+        conftest.pytest_configure()
+        assert count_tries(b"") == 2
+
+    def test_limit_does_not_apply_to_server_errors(self, count_tries, monkeypatch):
+        monkeypatch.setattr(providers, "NO_ANSWER_TRIES", 2)
+        answer = b"HTTP/1.1 500 Oops\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        assert count_tries(answer) == 4
 
 
 class TestPangaeaUnavailable:

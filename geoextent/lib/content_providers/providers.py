@@ -31,6 +31,10 @@ DEFAULT_CONNECT_TIMEOUT = 10
 # download that keeps receiving data is never cut off, a stalled one fails.
 DEFAULT_READ_TIMEOUT = 120
 
+# How often a request is sent before giving up if the server does not answer
+# (no connection, timeout, connection lost).
+NO_ANSWER_TRIES = 4
+
 # Total seconds one request may spend waiting for HTTP 429 (rate limit) answers.
 # Override per provider (``rate_limit_max_wait``) or per request (``max_wait=``).
 DEFAULT_RATE_LIMIT_MAX_WAIT = 60
@@ -263,6 +267,8 @@ def create_session():
     # three times (hours for some hosts) without any message.
     retry_strategy = Retry(
         total=3,
+        connect=NO_ANSWER_TRIES - 1,
+        read=NO_ANSWER_TRIES - 1,
         status_forcelist=[500, 502, 503, 504],
         backoff_factor=0.5,
         raise_on_status=False,

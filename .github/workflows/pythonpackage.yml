@@ -160,6 +160,8 @@ jobs:
         pip install -e .[dev,test,preview]
     - name: Test provider samples (one test per provider)
       timeout-minutes: 45
+      env:
+        GEOEXTENT_TEST_TRIES: 2  # instead of 4, if a server does not answer
       run: |
         pytest -v --tb=short -rs -m provider_sample --cov=geoextent --cov-report=xml --cov-report=term-missing
 
@@ -360,5 +362,7 @@ jobs:
 
     - name: Test provider samples
       timeout-minutes: 45
+      env:
+        GEOEXTENT_TEST_TRIES: 2  # instead of 4, if a server does not answer
       run: |
         pytest -v --tb=short -rs -n auto -m provider_sample
