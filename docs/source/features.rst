@@ -304,7 +304,7 @@ Features
 All standard ``from_remote()`` parameters are supported:
 
 - ``bbox``, ``tbox``, ``convex_hull`` - Extraction options
-- ``max_download_size``, ``max_download_method`` - Download control
+- ``max_download_size``, ``max_download_method``, ``max_file_size`` - Download control
 - ``download_skip_nogeo`` - File filtering
 - ``max_download_workers`` - Parallel processing
 - ``placename`` - Geographic context lookup

@@ -396,6 +396,8 @@ class CKANProvider(DoiProvider):
                 )
                 return
 
+            file_info = self._skip_large_files(file_info)
+
             # Apply geospatial filtering if requested
             if download_skip_nogeo:
                 filtered_files = self._filter_geospatial_files(

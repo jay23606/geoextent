@@ -403,17 +403,23 @@ class GBIF(DoiProvider):
                 self._create_geojson_from_metadata(folder, spatial, temporal)
             return folder
 
+        zip_filename = f"gbif_{self.dataset_key}.zip"
+        estimated_size = self._check_dwca_size(dwca_url)
+
+        if self._is_too_large(zip_filename, estimated_size):
+            if spatial and "envelope" in spatial:
+                self._create_geojson_from_metadata(folder, spatial, temporal)
+            return folder
+
         # Check size against limit
         effective_limit = (
             max_size_bytes if max_size_bytes is not None else DEFAULT_DWCA_SIZE_LIMIT
         )
-        estimated_size = self._check_dwca_size(dwca_url)
 
         if estimated_size is not None and estimated_size > effective_limit:
             raise DownloadSizeExceeded(estimated_size, effective_limit, self.name)
 
         # Download the DwC-A ZIP
-        zip_filename = f"gbif_{self.dataset_key}.zip"
         zip_path = os.path.join(folder, zip_filename)
 
         try:

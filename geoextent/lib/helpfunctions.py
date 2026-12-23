@@ -1266,6 +1266,15 @@ def is_geometry_a_point(geom, tolerance=1e-6):
     return False, None
 
 
+def _processed_entries(details):
+    """The entries of ``details`` without the files skipped because of their size."""
+    return [
+        entry
+        for entry in details.values()
+        if not (isinstance(entry, dict) and "skipped" in entry)
+    ]
+
+
 def create_extraction_metadata(inputs, version, output_data=None):
     """
     Create extraction metadata for geoextent output
@@ -1295,12 +1304,12 @@ def create_extraction_metadata(inputs, version, output_data=None):
             total_files = 0
             files_with_extent = 0
 
-            for key, detail in details_dict.items():
+            for detail in _processed_entries(details_dict):
                 if isinstance(detail, dict):
                     # Check if this is a nested structure (from directory processing)
                     if "details" in detail and isinstance(detail["details"], dict):
                         # This is a directory result with nested files
-                        total_files += len(detail["details"])
+                        total_files += len(_processed_entries(detail["details"]))
                         files_with_extent += sum(
                             1
                             for subdetail in detail["details"].values()
@@ -1749,6 +1758,115 @@ def parse_download_size(size_string):
     except Exception as e:
         logger.warning(f"Unexpected error parsing download size '{size_string}': {e}")
         return None
+
+
+def parse_size_limit(size_string, label):
+    """
+    Parse and validate a size limit given by the user
+
+    Args:
+        size_string: Size string like '100MB', or None / '' for no limit
+        label: What is limited, for the error messages (e.g. 'Download size')
+
+    Returns:
+        int: Limit in bytes, or None for no limit
+
+    Raises:
+        ValueError: If the limit is blank, has an invalid format or is not positive
+    """
+    if not size_string:
+        return None
+
+    size_bytes = parse_download_size(size_string.strip())
+    if size_bytes is None:
+        error_msg = (
+            f"Invalid {label.lower()} format: '{size_string}'. "
+            f"Please use format like '100MB', '2GB', '500KB', '1.5TB', etc. "
+            f"Supported units: B, KB, MB, GB, TB, PB."
+        )
+    elif size_bytes <= 0:
+        error_msg = f"{label} must be positive, got: {size_string}"
+    else:
+        return size_bytes
+
+    logger.error(error_msg)
+    raise ValueError(error_msg)
+
+
+def is_directory_dataset(path):
+    """True for the path of a dataset that is a folder (File Geodatabase, Zarr)."""
+    return os.fspath(path).rstrip("/" + os.sep).endswith((".gdb", ".zarr"))
+
+
+def path_size(path):
+    """Size in bytes of a file, or of all files in a folder; 0 if unreadable."""
+    if os.path.isdir(path):
+        paths = [os.path.join(folder, n) for folder, _, ns in os.walk(path) for n in ns]
+    else:
+        paths = [path]
+    size = 0
+    for file_path in paths:
+        try:
+            size += os.path.getsize(file_path)
+        except OSError:
+            logger.debug("Could not read the size of %s", file_path)
+    return size
+
+
+def directory_dataset_of(name):
+    """The File Geodatabase or Zarr store that ``name`` is in, or None."""
+    folders = name.split("/")[:-1]
+    for i, folder in enumerate(folders, 1):
+        if is_directory_dataset(folder):
+            return "/".join(folders[:i])
+    return None
+
+
+def skip_large_files(files_info, max_file_size):
+    """
+    Leave out the files that are larger than ``max_file_size``
+
+    The files of one Shapefile, File Geodatabase or Zarr store are compared by
+    their total size: they are of no use without each other, and GDAL reads the
+    whole Shapefile when given only its .dbf or .shx.
+
+    Args:
+        files_info: List of dicts with 'name' and 'size' keys (size in bytes;
+            None or 0 if unknown, such files are kept)
+        max_file_size: Largest size to keep in bytes, or None for no limit
+
+    Returns:
+        tuple: (kept_files, skipped) where skipped maps the name of each file
+            left out to the reason
+    """
+    if max_file_size is None:
+        return files_info, {}
+
+    shapefiles, other_files = _group_shapefile_components(files_info)
+    datasets = {}
+    for file_info in other_files:
+        folder = directory_dataset_of(file_info.get("name") or "")
+        datasets.setdefault(folder or id(file_info), []).append(file_info)
+
+    skipped = {}
+    skipped_ids = set()
+    for dataset in [*shapefiles, *datasets.values()]:
+        size = sum(f.get("size") or 0 for f in dataset)
+        if size <= max_file_size:
+            continue
+        reason = (
+            f"{size:,} bytes exceeds the file size limit of {max_file_size:,} bytes"
+        )
+        if len(dataset) > 1:
+            reason += f" (dataset of {len(dataset)} files)"
+        skipped.update((f.get("name"), reason) for f in dataset)
+        skipped_ids.update(id(f) for f in dataset)
+        # A Zarr store can have very many files
+        names = ", ".join(str(f.get("name")) for f in dataset[:10])
+        more = f" and {len(dataset) - 10} more files" if len(dataset) > 10 else ""
+        logger.warning("Skipping %s%s: %s", names, more, reason)
+
+    return [f for f in files_info if id(f) not in skipped_ids], skipped
 
 
 def _group_shapefile_components(files_info):

@@ -565,6 +565,8 @@ class InvenioRDM(DoiProvider):
                 )
                 return
 
+            file_info = self._skip_large_files(file_info)
+
             # Show metadata processing progress
             total_size = sum(f.get("size", 0) for f in file_info)
 

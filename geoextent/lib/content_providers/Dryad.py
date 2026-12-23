@@ -277,6 +277,7 @@ class Dryad(DoiProvider):
         use_individual_files = (
             download_skip_nogeo
             or max_size_bytes is not None
+            or self._max_file_size is not None
             or max_download_method != "ordered"
         )
 
@@ -379,6 +380,12 @@ class Dryad(DoiProvider):
             if not file_info:
                 self.log.warning(f"No files found for Dryad dataset {self.record_id}")
                 return
+
+            # Files belong together by their path, "name" has no folder
+            kept = self._skip_large_files(
+                [{"name": f["path"], "size": f["size"], "file": f} for f in file_info]
+            )
+            file_info = [f["file"] for f in kept]
 
             # Apply geospatial filtering if requested
             if download_skip_nogeo:

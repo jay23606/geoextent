@@ -397,6 +397,10 @@ class ContentProvider:
     # ``find_provider`` and the extraction tell "down" from "not found".
     _outages = None
 
+    # Files in the repository's file list larger than this (bytes) are not
+    # downloaded; set per extraction, None for no limit
+    _max_file_size = None
+
     def __init__(self):
         self.log = logging.getLogger("geoextent")
 
@@ -501,8 +505,29 @@ class ContentProvider:
             return None
         return local_path
 
+    def _skip_large_files(self, files, subpath=None):
+        """Leave out files over ``--max-file-size`` from a file list.
+
+        Every provider that downloads calls this on its file list before the
+        selection for ``--max-download-size``. A file of unknown size is kept.
+
+        ``subpath`` is the path in the repository that the user asked for. If it
+        is a single file, or (in) a File Geodatabase or Zarr store, the user
+        named the dataset explicitly and its size does not matter.
+        """
+        if subpath:
+            file_name = subpath.rsplit("/", 1)[-1]
+            is_file = [f["name"].rsplit("/", 1)[-1] for f in files] == [file_name]
+            if is_file or hf.directory_dataset_of(f"{subpath}/"):
+                return files
+        return hf.skip_large_files(files, self._max_file_size)[0]
+
+    def _is_too_large(self, name, size):
+        """True if a single download, such as an archive, is over ``--max-file-size``."""
+        return not self._skip_large_files([{"name": name, "size": size}])
+
     def _share_download_limit(self, other):
-        """Give a provider this one hands over to the same download limit.
+        """Give a provider this one hands over to the same download limits.
 
         For providers that follow a reference to another provider (NFDI4Earth):
         the other provider downloads on behalf of the same
@@ -513,6 +538,7 @@ class ContentProvider:
         other._download_size_soft_limit = getattr(
             self, "_download_size_soft_limit", False
         )
+        other._max_file_size = self._max_file_size
 
 
 class DoiProvider(ContentProvider):

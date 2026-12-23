@@ -492,6 +492,8 @@ class Dataverse(DoiProvider):
                     {"name": filename, "url": download_url, "size": file_size}
                 )
 
+            file_info_list = self._skip_large_files(file_info_list)
+
             # Apply geospatial file filtering
             if download_skip_nogeo:
                 file_info_list = self._filter_geospatial_files(

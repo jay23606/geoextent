@@ -465,17 +465,22 @@ class BAW(DoiProvider):
             else:
                 filtered_files = all_files
 
-            # Apply size filtering
-            if max_size_bytes is not None:
-                # Get file sizes via HEAD requests
+            # Get file sizes via HEAD requests
+            if max_size_bytes is not None or self._max_file_size is not None:
                 for f in filtered_files:
                     if f["size"] == 0:
                         try:
-                            head = self._head(f["url"], timeout=10)
+                            head = self._head(
+                                f["url"], allow_redirects=True, timeout=10
+                            )
                             f["size"] = int(head.headers.get("content-length", 0))
                         except Exception:
                             pass
 
+            filtered_files = self._skip_large_files(filtered_files)
+
+            # Apply size filtering
+            if max_size_bytes is not None:
                 selected_files, total_size, skipped = hf.filter_files_by_size(
                     filtered_files,
                     max_size_bytes,

@@ -215,6 +215,8 @@ class GitHostProvider(DoiProvider):
         # Build file list in the format expected by _filter_geospatial_files
         file_list = [{"name": f["path"], "size": f.get("size", 0)} for f in all_files]
 
+        file_list = self._skip_large_files(file_list, subpath)
+
         if download_skip_nogeo:
             file_list = self._filter_geospatial_files(
                 file_list,

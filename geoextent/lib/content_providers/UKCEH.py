@@ -500,6 +500,8 @@ class UKCEH(DoiProvider):
             file_list = self._parse_datastore_listing(urls["datastore_url"])
 
         if file_list:
+            file_list = self._skip_large_files(file_list)
+
             # Apply geospatial file filtering
             filtered_files = self._filter_geospatial_files(
                 file_list,
@@ -561,8 +563,10 @@ class UKCEH(DoiProvider):
             zip_url = urls["data_package_url"]
             logger.info("Datastore not available, trying data-package ZIP: %s", zip_url)
 
+            zip_filename = f"ukceh_{self.record_id}.zip"
+
             # Check size via HEAD if we have a limit
-            if max_size_bytes is not None:
+            if max_size_bytes is not None or self._max_file_size is not None:
                 # The ZIP is built on request, so its size is often unknown (no
                 # Content-Length); an unknown size is downloaded, as elsewhere
                 content_length = 0
@@ -571,7 +575,10 @@ class UKCEH(DoiProvider):
                     content_length = int(head_resp.headers.get("content-length", 0))
                 except Exception:
                     logger.debug("HEAD request failed for %s", zip_url)
-                if content_length > max_size_bytes:
+                if self._is_too_large(zip_filename, content_length):
+                    self._create_metadata_geojson(folder, metadata)
+                    return
+                if max_size_bytes is not None and content_length > max_size_bytes:
                     if getattr(self, "_download_size_soft_limit", False):
                         from ..exceptions import DownloadSizeExceeded
 
@@ -590,7 +597,7 @@ class UKCEH(DoiProvider):
                     return
 
             # Download the ZIP
-            zip_path = os.path.join(folder, f"ukceh_{self.record_id}.zip")
+            zip_path = os.path.join(folder, zip_filename)
             try:
                 self._download_file_optimized(
                     zip_url, zip_path, show_progress=show_progress

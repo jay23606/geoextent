@@ -714,7 +714,7 @@ class Pangaea(DoiProvider):
             for i, url in enumerate(download_urls):
                 try:
                     # Get file info without downloading
-                    head_response = self._head(url, timeout=30)
+                    head_response = self._head(url, allow_redirects=True, timeout=30)
                     head_response.raise_for_status()
 
                     filename = self._get_filename_from_response(head_response, url)
@@ -746,6 +746,8 @@ class Pangaea(DoiProvider):
                             "index": i,
                         }
                     )
+
+            files_info = self._skip_large_files(files_info)
 
             # Apply size filtering if specified
             if max_size_bytes is not None:

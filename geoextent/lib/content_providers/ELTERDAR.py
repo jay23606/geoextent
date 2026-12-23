@@ -198,6 +198,8 @@ class ELTERDAR(DoiProvider):
             logger.info("eLTER DAR record %s has no public files", self.record_id)
             return
 
+        files = self._skip_large_files(files)
+
         if download_skip_nogeo:
             files = self._filter_geospatial_files(
                 files,

@@ -374,6 +374,8 @@ class SEANOE(DoiProvider):
             self._create_metadata_geojson(folder, metadata)
             return
 
+        file_list = self._skip_large_files(file_list)
+
         # Apply geospatial file filtering
         filtered_files = self._filter_geospatial_files(
             file_list,

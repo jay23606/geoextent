@@ -292,6 +292,8 @@ class Opara(DoiProvider):
                 self.log.warning(f"No files found in Opara item {self.item_uuid}")
                 return
 
+            file_info = self._skip_large_files(file_info)
+
             # Apply geospatial filtering if requested
             if download_skip_nogeo:
                 filtered_files = self._filter_geospatial_files(

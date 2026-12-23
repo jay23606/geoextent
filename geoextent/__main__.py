@@ -142,7 +142,7 @@ def get_arg_parser():
         add_help=False,
         prog="geoextent",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        usage="geoextent [-h] [--formats] [--list-features] [--version] [--debug] [--details] [--output] [output file] [--join] [-b] [-t] [--convex-hull] [--no-download-data] [--no-metadata-fallback] [--no-progress] [--quiet] [--format {geojson,wkt,wkb}] [--no-subdirs] [--geojsonio] [--browse] [--placename] [--placename-service GAZETTEER] [--placename-escape] [--max-download-size SIZE] [--max-download-method {ordered,random,smallest,largest}] [--max-download-method-seed SEED] [--download-skip-nogeo] [--download-skip-nogeo-exts EXTS] [--max-download-workers WORKERS] [--keep-files] [--assume-wgs84] input1 [input2 ...]",
+        usage="geoextent [-h] [--formats] [--list-features] [--version] [--debug] [--details] [--output] [output file] [--join] [-b] [-t] [--convex-hull] [--no-download-data] [--no-metadata-fallback] [--no-progress] [--quiet] [--format {geojson,wkt,wkb}] [--no-subdirs] [--geojsonio] [--browse] [--placename] [--placename-service GAZETTEER] [--placename-escape] [--max-file-size SIZE] [--max-download-size SIZE] [--max-download-method {ordered,random,smallest,largest}] [--max-download-method-seed SEED] [--download-skip-nogeo] [--download-skip-nogeo-exts EXTS] [--max-download-workers WORKERS] [--keep-files] [--assume-wgs84] input1 [input2 ...]",
     )
 
     parser.add_argument(
@@ -361,6 +361,14 @@ def get_arg_parser():
         action="store_true",
         default=False,
         help="exclude extraction metadata and statistics from GeoJSON output",
+    )
+
+    parser.add_argument(
+        "--max-file-size",
+        action="store",
+        default=None,
+        metavar="SIZE",
+        help="skip files larger than this (e.g. '500MB', '2GB') in folders and repositories; they are not downloaded, unless the repository does not report their size. Files given as input are always processed. Applied before --max-download-size.",
     )
 
     parser.add_argument(
@@ -967,6 +975,12 @@ def main():
         except ValueError as e:
             arg_parser.error(str(e))
 
+    # Validate file size limit early
+    try:
+        hf.parse_size_limit(args["max_file_size"], "File size")
+    except ValueError as e:
+        arg_parser.error(str(e))
+
     # Handle --join early — bypasses extraction pipeline entirely
     if args["join"]:
         if not args["output"]:
@@ -1055,6 +1069,7 @@ def main():
                     details=True,
                     show_progress=not args["no_progress"],
                     recursive=not args["no_subdirs"],
+                    max_file_size=args["max_file_size"],
                     placename=placename_service,
                     placename_escape=args["placename_escape"],
                     legacy=args["legacy"],
@@ -1076,6 +1091,7 @@ def main():
                         "show_progress": not args["no_progress"],
                         "recursive": not args["no_subdirs"],
                         "max_download_size": args["max_download_size"],
+                        "max_file_size": args["max_file_size"],
                         "max_download_method": args["max_download_method"],
                         "max_download_method_seed": args["max_download_method_seed"]
                         or hf.DEFAULT_DOWNLOAD_SAMPLE_SEED,
@@ -1127,6 +1143,7 @@ def main():
                                 "show_progress": not args["no_progress"],
                                 "recursive": not args["no_subdirs"],
                                 "max_download_size": args["max_download_size"],
+                                "max_file_size": args["max_file_size"],
                                 "max_download_method": args["max_download_method"],
                                 "max_download_method_seed": args[
                                     "max_download_method_seed"
@@ -1183,6 +1200,7 @@ def main():
                             details=True,
                             show_progress=not args["no_progress"],
                             recursive=not args["no_subdirs"],
+                            max_file_size=args["max_file_size"],
                             placename=placename_service,
                             placename_escape=args["placename_escape"],
                             legacy=args["legacy"],

@@ -233,6 +233,29 @@ The exception carries three attributes:
 
    The soft limit relies on providers reporting file sizes in their API metadata before download. Metadata-only providers (DEIMS-SDR, HALO DB, Wikidata, Pensoft) do not download data files, so the size limit does not apply. A warning is logged when ``max_download_size`` is configured but the provider cannot enforce it.
 
+To skip individual large files instead of limiting the total, use ``max_file_size``. It works with ``from_directory()`` and ``from_remote()``, see :doc:`cli` for the details:
+
+.. code-block:: python
+   :class: smoke-check
+
+   from geoextent.lib import extent
+
+   result = extent.from_directory(
+       "tests/testdata/folders/folder_two_files",
+       bbox=True,
+       details=True,
+       show_progress=False,
+       max_file_size="100KB",
+   )
+   print(result["envelope"])
+   print(result["details"]["districtes.geojson"])
+
+.. code-block:: text
+   :class: smoke-check-output
+
+   [51.94881477206191, 7.6016807556152335, 51.974624029877454, 7.647256851196289]
+   {'format': 'geojson', 'skipped': '606,608 bytes exceeds the file size limit of 100,000 bytes'}
+
 To avoid the size check entirely, use ``download_data=False`` for metadata-only extraction:
 
 ::

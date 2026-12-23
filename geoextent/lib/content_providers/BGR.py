@@ -659,7 +659,7 @@ class BGR(DoiProvider):
         for url in distribution_urls:
             # Try to get file size via HEAD request
             try:
-                head_response = self._head(url, timeout=30)
+                head_response = self._head(url, allow_redirects=True, timeout=30)
                 file_size = int(head_response.headers.get("content-length", 0))
             except:
                 file_size = 0  # Unknown size
@@ -672,6 +672,8 @@ class BGR(DoiProvider):
             file_info = {"url": url, "name": filename, "size": file_size}
 
             file_list.append(file_info)
+
+        file_list = self._skip_large_files(file_list)
 
         # Filter geospatial files if requested
         if download_skip_nogeo:

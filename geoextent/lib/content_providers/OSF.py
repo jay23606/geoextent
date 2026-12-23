@@ -175,8 +175,21 @@ class OSF(DoiProvider):
             storage = project.storage("osfstorage")
 
             # First count the files to set up progress bar
-            files_list = list(storage.files)
-            total_files = len([f for f in files_list if hasattr(f, "name")])
+            files_list = [
+                f["file"]
+                for f in self._skip_large_files(
+                    [
+                        {
+                            "name": getattr(f, "path", None) or f.name,
+                            "size": getattr(f, "size", None),
+                            "file": f,
+                        }
+                        for f in storage.files
+                        if hasattr(f, "name")
+                    ]
+                )
+            ]
+            total_files = len(files_list)
 
             if total_files == 0:
                 self.log.warning(f"No files found in OSF project {self.project_id}")
@@ -514,7 +527,7 @@ class OSF(DoiProvider):
                 return
 
             # Apply filtering if requested
-            file_info = all_files
+            file_info = self._skip_large_files(all_files)
             total_size = sum(f.get("size", 0) for f in file_info)
 
             # Apply geospatial filtering if requested

@@ -487,6 +487,32 @@ You can trigger this prompt intentionally by setting a very small limit:
 
 Answering ``N`` (or pressing Enter) cancels the download and produces no output.
 
+Skip large files
+^^^^^^^^^^^^^^^^
+
+Use ``--max-file-size`` to skip files that are larger than a given size, such as big rasters, point clouds or archives, when the other files are enough for a good extent. It takes the same size strings as ``--max-download-size``, but applies to each file on its own, and works for local folders as well as repositories:
+
+.. code-block:: bash
+   :class: smoke-check
+
+   python -m geoextent -b --quiet --no-metadata --max-file-size 100KB tests/testdata/folders/folder_two_files
+
+.. code-block:: text
+   :class: smoke-check-output
+
+   {"type": "FeatureCollection", "features": [{"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[7.6016807556152335, 51.94881477206191], [7.647256851196289, 51.94881477206191], [7.647256851196289, 51.974624029877454], [7.6016807556152335, 51.974624029877454], [7.6016807556152335, 51.94881477206191]]]}, "properties": {}}]}
+
+- **Local folders:** each skipped file is reported with a warning and, with ``--details``, listed with the reason in ``skipped``. Skipped files are not counted in the statistics.
+- **Repositories:** a skipped file is not downloaded. The size comes from the file list of the repository, and a file whose size is not listed is downloaded. The filter runs before ``--max-download-size`` selects files for the total.
+- **Files given as input** are always processed, no matter how large they are. This includes archives, File Geodatabases and Zarr stores, and the URL of a single file or such a dataset in a Git or Software Heritage repository.
+- A file that has exactly the given size is processed.
+- **Archives** are compared by the size of the archive file; the files in it are not limited.
+- **Shapefiles, File Geodatabases and Zarr stores** are compared by the total size of their files, and are processed or skipped as a whole.
+
+.. note::
+
+   RADAR datasets, GBIF Darwin Core Archives and UKCEH data packages are downloaded as one archive, so the size of that archive counts. The limit has no effect where no file sizes are available before the download: GitLab repositories, MDI-DE, and tables from PANGAEA.
+
 Comparing extraction modes: metadata, download, and convex hull
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

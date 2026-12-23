@@ -317,8 +317,10 @@ class RADAR(DoiProvider):
                 )
                 return folder
 
-        # Check total archive size against limit
+        # The files come in one tar archive, so its size is compared with both limits
         total_size = sum(f.get("size", 0) for f in file_list)
+        if self._is_too_large("RADAR archive", total_size):
+            return folder
         if (
             max_size_bytes is not None
             and total_size > 0

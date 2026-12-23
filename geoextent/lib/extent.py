@@ -474,6 +474,31 @@ def _is_auxiliary_file(filename: str) -> bool:
     return False
 
 
+def _skip_large_files(filenames, folder, max_file_size, details):
+    """Leave out the files of ``folder`` that are larger than ``max_file_size``.
+
+    Adds an entry with the reason to ``details`` for each file left out.
+    Subfolders are kept, unless they are a dataset (File Geodatabase, Zarr), and
+    so are auxiliary files, which are not processed anyway.
+    """
+    if max_file_size is None:
+        return filenames
+
+    files_info = []
+    for filename in filenames:
+        path = os.path.join(folder, filename)
+        is_subfolder = os.path.isdir(path) and not hf.is_directory_dataset(path)
+        unlimited = is_subfolder or _is_auxiliary_file(filename)
+        size = None if unlimited else hf.path_size(path)
+        files_info.append({"name": filename, "size": size})
+
+    kept, skipped = hf.skip_large_files(files_info, max_file_size)
+    for filename, reason in skipped.items():
+        file_format = os.path.splitext(filename)[1][1:]
+        details[filename] = {"format": file_format, "skipped": reason}
+    return [f["name"] for f in kept]
+
+
 def _extract_file_worker(args_tuple):
     """Worker for parallel file extraction."""
     filepath, kwargs = args_tuple
@@ -519,6 +544,7 @@ def from_directory(
     period_cache=None,
     include_source_text: bool = True,
     place_geometry: str = "auto",
+    max_file_size: str | None = None,
     _internal: bool = False,
 ):
     """Extracts geoextent from a directory/archive
@@ -534,11 +560,16 @@ def from_directory(
     assume_wgs84 -- True to assume WGS84 for ungeoreferenced rasters (default False)
     workers -- number of parallel workers for file extraction (default 1 = sequential, 0 = auto-detect)
     open_ended_handling -- see :func:`from_file` (issue #157)
+    max_file_size -- skip files larger than this, e.g. '500MB' (default None = no limit).
+        Skipped files are logged and listed in the details with the reason in ``skipped``.
+        An archive counts with its own size, its members are not limited. A File Geodatabase,
+        Zarr store or Shapefile counts with the total size of its files.
     """
 
     from .progress import ProgressEvent, ProgressPhase, TqdmProgressCallback
 
     open_ended_handling = hf.resolve_open_ended_handling(open_ended_handling)
+    max_file_size_bytes = hf.parse_size_limit(max_file_size, "File size")
 
     # Resolve progress callback for directory processing
     _cb = progress_callback
@@ -578,6 +609,10 @@ def from_directory(
         logger.info("Extract_folder archive {}".format(extract_folder))
         path = extract_folder
 
+    # The caller chose to process this archive or dataset as a whole
+    if is_archive or hf.is_directory_dataset(path):
+        max_file_size = max_file_size_bytes = None
+
     files = os.listdir(path)
     if timeout:
         random.seed(0)
@@ -591,7 +626,9 @@ def from_directory(
     regular_files = []  # (filename, absolute_path)
     other_items = []  # (filename, absolute_path, item_type)
 
-    for filename in files:
+    for filename in _skip_large_files(
+        files, path, max_file_size_bytes, metadata_directory
+    ):
         if _is_auxiliary_file(filename):
             logger.debug(f"Skipping auxiliary file: {filename}")
             continue
@@ -817,6 +854,7 @@ def from_directory(
                     assume_wgs84=assume_wgs84,
                     time_format=time_format,
                     open_ended_handling=open_ended_handling,
+                    max_file_size=max_file_size,
                     workers=workers,
                     progress_callback=_cb if not _auto_tqdm_dir else None,
                     text_method=text_method,
@@ -1015,9 +1053,7 @@ def from_file(
         )
         raise Exception("No extraction options enabled!")
 
-    if os.path.isdir(filepath) and not filepath.rstrip(os.sep).endswith(
-        (".gdb", ".zarr")
-    ):
+    if os.path.isdir(filepath) and not hf.is_directory_dataset(filepath):
         logger.info("{} is a directory, not a file".format(filepath))
         return None
 
@@ -1374,6 +1410,7 @@ def from_remote(
     download_size_soft_limit: bool = False,
     workers: int = 1,
     progress_callback=None,
+    max_file_size: str | None = None,
 ):
     """
     Extract geospatial and temporal extent from one or more remote resources.
@@ -1448,6 +1485,11 @@ def from_remote(
         ``None``) keeps the open end as ``None`` in the tbox, ``"current"``
         closes the range at the current date, ``"omit"`` drops the temporal
         extent entirely for open-ended ranges.
+    max_file_size : str, optional
+        Do not download files larger than this (e.g., '500MB'), judged by the
+        size in the repository's file list; files of unknown size are
+        downloaded. Applied before ``max_download_size`` selects files for the
+        total. (default: None)
 
     Returns
     -------
@@ -1483,6 +1525,7 @@ def from_remote(
     )
 
     open_ended_handling = hf.resolve_open_ended_handling(open_ended_handling)
+    max_file_size_bytes = hf.parse_size_limit(max_file_size, "File size")
 
     # Validate input
     if not isinstance(remote_identifiers, list):
@@ -1533,6 +1576,7 @@ def from_remote(
                 recursive=recursive,
                 include_geojsonio=include_geojsonio,
                 max_download_size=max_download_size,
+                max_file_size_bytes=max_file_size_bytes,
                 max_download_method=max_download_method,
                 max_download_method_seed=max_download_method_seed,
                 placename=placename,
@@ -1725,6 +1769,7 @@ def _process_remote_download(
     download_data,
     show_progress,
     max_download_size,
+    max_file_size_bytes,
     max_download_method,
     max_download_method_seed,
     download_skip_nogeo,
@@ -1771,35 +1816,7 @@ def _process_remote_download(
     Raises:
         ValueError: If download size format is invalid
     """
-    # Parse download size if provided
-    max_size_bytes = None
-    if max_download_size:
-        # Validate size string format before parsing
-        max_download_size = max_download_size.strip()
-        if not max_download_size:
-            error_msg = "Download size cannot be empty. Please use format like '100MB', '2GB', etc."
-            logger.error(error_msg)
-            raise ValueError(error_msg)
-
-        max_size_bytes = hf.parse_download_size(max_download_size)
-        if max_size_bytes is None:
-            # Invalid format error
-            error_msg = (
-                f"Invalid download size format: '{max_download_size}'. "
-                f"Please use format like '100MB', '2GB', '500KB', '1.5TB', etc. "
-                f"Supported units: B, KB, MB, GB, TB, PB."
-            )
-            logger.error(error_msg)
-            raise ValueError(error_msg)
-
-        elif max_size_bytes <= 0:
-            error_msg = f"Download size must be positive, got: {max_download_size}"
-            logger.error(error_msg)
-            raise ValueError(error_msg)
-        else:
-            logger.debug(
-                f"Parsed download size limit: {max_download_size} = {max_size_bytes:,} bytes"
-            )
+    max_size_bytes = hf.parse_size_limit(max_download_size, "Download size")
 
     _used_metadata_fallback = False
 
@@ -1810,6 +1827,7 @@ def _process_remote_download(
 
     # Set soft limit flag on provider so it can raise DownloadSizeExceeded
     repository._download_size_soft_limit = download_size_soft_limit
+    repository._max_file_size = max_file_size_bytes
 
     # Count the bytes actually downloaded against the limit, which also covers
     # files whose size the repository does not report
@@ -2057,6 +2075,7 @@ def _metadata_first_extract(
     recursive,
     include_geojsonio,
     max_download_size,
+    max_file_size_bytes,
     max_download_method,
     max_download_method_seed,
     placename,
@@ -2090,6 +2109,7 @@ def _metadata_first_extract(
         throttle=throttle,
         show_progress=show_progress,
         max_download_size=max_download_size,
+        max_file_size_bytes=max_file_size_bytes,
         max_download_method=max_download_method,
         max_download_method_seed=max_download_method_seed,
         download_skip_nogeo=download_skip_nogeo,
@@ -2220,6 +2240,7 @@ def _extract_from_remote(
     recursive=True,
     include_geojsonio=False,
     max_download_size=None,
+    max_file_size_bytes=None,
     max_download_method="ordered",
     max_download_method_seed=hf.DEFAULT_DOWNLOAD_SAMPLE_SEED,
     placename=None,
@@ -2291,6 +2312,7 @@ def _extract_from_remote(
                 recursive=recursive,
                 include_geojsonio=include_geojsonio,
                 max_download_size=max_download_size,
+                max_file_size_bytes=max_file_size_bytes,
                 max_download_method=max_download_method,
                 max_download_method_seed=max_download_method_seed,
                 placename=placename,
@@ -2324,6 +2346,7 @@ def _extract_from_remote(
                         download_data=download_data,
                         show_progress=show_progress,
                         max_download_size=max_download_size,
+                        max_file_size_bytes=max_file_size_bytes,
                         max_download_method=max_download_method,
                         max_download_method_seed=max_download_method_seed,
                         download_skip_nogeo=download_skip_nogeo,
@@ -2376,6 +2399,7 @@ def _extract_from_remote(
                     download_data=download_data,
                     show_progress=show_progress,
                     max_download_size=max_download_size,
+                    max_file_size_bytes=max_file_size_bytes,
                     max_download_method=max_download_method,
                     max_download_method_seed=max_download_method_seed,
                     download_skip_nogeo=download_skip_nogeo,

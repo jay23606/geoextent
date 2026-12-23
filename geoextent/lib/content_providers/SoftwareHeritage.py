@@ -531,6 +531,8 @@ class SoftwareHeritage(DoiProvider):
             for f in all_files
         ]
 
+        file_list = self._skip_large_files(file_list, subpath)
+
         if download_skip_nogeo:
             file_list = self._filter_geospatial_files(
                 file_list,

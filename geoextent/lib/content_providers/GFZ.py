@@ -378,6 +378,9 @@ class GFZ(DoiProvider):
                 filename = self._get_filename_from_response(response, download_url)
                 file_size = int(response.headers.get("content-length", 0))
 
+                if self._is_too_large(filename, file_size):
+                    return
+
                 # Check size limit for single file download
                 if (
                     max_size_bytes is not None
@@ -450,7 +453,7 @@ class GFZ(DoiProvider):
 
                 # Try to get file size by making a HEAD request
                 try:
-                    head_response = self._head(file_url)
+                    head_response = self._head(file_url, allow_redirects=True)
                     head_response.raise_for_status()
                     file_size = int(head_response.headers.get("content-length", 0))
                 except:
@@ -463,6 +466,8 @@ class GFZ(DoiProvider):
             return
 
         logger.info(f"Found {len(file_info)} files in directory listing")
+
+        file_info = self._skip_large_files(file_info)
 
         # Apply size filtering if specified
         if max_size_bytes is not None:

@@ -375,6 +375,8 @@ class ArcticDataCenter(DoiProvider):
             )
             return folder
 
+        file_list = self._skip_large_files(file_list)
+
         # Apply geospatial filtering
         if download_skip_nogeo:
             file_list = self._filter_geospatial_files(
