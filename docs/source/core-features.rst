@@ -385,7 +385,6 @@ Generate a static map image showing the extracted spatial extent overlaid on Ope
       pip install geoextent[preview]
 
    This installs `staticmap <https://github.com/komoot/staticmap>`_, `term-image <https://github.com/AnonymouX47/term-image>`_, and Pillow.
-   On Python 3.14 and newer, term-image is not installed because its current release does not support that Python version yet; the map preview then uses the external tools listed below.
 
 Quick Start
 ^^^^^^^^^^^
