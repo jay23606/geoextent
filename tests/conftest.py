@@ -23,20 +23,23 @@ import socket
 import pytest
 import requests
 
-# Exceptions that indicate a network/connectivity issue (not a code bug).
-# Use this in tests to skip on transient network failures without hiding real errors.
-# NOTE: requests.HTTPError (e.g., 404, 403) is intentionally NOT included here
-# because it represents an expected HTTP response, not a network failure.
-# Tests that expect HTTP errors should use pytest.raises(requests.HTTPError)
-# instead of catching NETWORK_SKIP_EXCEPTIONS.
+from geoextent.lib.content_providers.providers import RateLimitError
+from geoextent.lib.exceptions import ServiceUnavailableError
+
+# Exceptions that mean "the service cannot be reached right now". Network tests
+# skip on these. An answer from the service is a result, not an outage: HTTP 403
+# and 404, bot checks and every other error fail the test.
+# Never add OSError or requests.RequestException: requests.HTTPError is a
+# subclass of both (guarded by test_network_skip.py).
 NETWORK_SKIP_EXCEPTIONS = (
-    # Network/connection failures (transient)
+    ServiceUnavailableError,  # HTTP 502/503/504, no connection, timeout
+    RateLimitError,  # HTTP 429 with a long wait
+    requests.ConnectionError,
+    requests.Timeout,
+    requests.exceptions.ChunkedEncodingError,  # connection lost while reading
     ConnectionError,
     TimeoutError,
-    OSError,  # Includes socket errors, DNS failures, GDAL /vsicurl errors
-    # requests exceptions that indicate network issues (not HTTP errors)
-    requests.exceptions.ConnectionError,
-    requests.exceptions.Timeout,
+    socket.gaierror,
 )
 
 # One representative real-network test per provider for smoke-testing.
@@ -102,6 +105,17 @@ def pytest_collection_modifyitems(config, items):
                 item.add_marker(pytest.mark.provider_sample)
         else:
             item.add_marker(pytest.mark.core)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_call(item):
+    """Skip a network test that ends in an outage it does not handle itself."""
+    try:
+        return (yield)
+    except ServiceUnavailableError as e:
+        if item.get_closest_marker("network"):
+            pytest.skip(f"Service unavailable: {e}")
+        raise
 
 
 def _is_local(host):

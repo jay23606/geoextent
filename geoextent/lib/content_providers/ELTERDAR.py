@@ -40,7 +40,11 @@ import requests
 from tqdm import tqdm
 
 from geoextent.lib import helpfunctions as hf
-from geoextent.lib.exceptions import DownloadLimitReached, DownloadSizeExceeded
+from geoextent.lib.exceptions import (
+    DownloadLimitReached,
+    DownloadSizeExceeded,
+    ServiceUnavailableError,
+)
 
 from geoextent.lib.content_providers.providers import (
     DoiProvider,
@@ -332,7 +336,11 @@ class ELTERDAR(DoiProvider):
         from geoextent.lib.extent import _get_content_providers
         from geoextent.lib.content_providers.providers import find_provider
 
-        provider = find_provider(reference, _get_content_providers())
+        try:
+            provider = find_provider(reference, _get_content_providers())
+        except ServiceUnavailableError as e:
+            logger.warning("eLTER DAR: reference not followed: %s", e)
+            return None
         if provider is None:
             logger.info(
                 "eLTER DAR: reference %s not matched by any provider, skipping",

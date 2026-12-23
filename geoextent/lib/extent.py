@@ -1,4 +1,5 @@
 import filesizelib
+import functools
 import logging
 import os
 import patoolib
@@ -56,6 +57,12 @@ from . import handle_pointcloud
 from . import handle_text
 from . import helpfunctions as hf
 from . import external_metadata
+from .content_providers.providers import as_service_unavailable
+from .exceptions import (
+    AccessRefusedError,
+    CloudflareBlockedError,
+    DownloadSizeExceeded,
+)
 
 logger = logging.getLogger("geoextent")
 handle_modules = {
@@ -1671,6 +1678,39 @@ def from_remote(
     return output
 
 
+def _report_outage(process):
+    """Raise ServiceUnavailableError where an outage kept us from an extent.
+
+    Providers log many request errors and go on, or raise them reworded. An
+    extraction that failed or found nothing because a service is down must
+    not look like a missing or empty dataset.
+    """
+
+    @functools.wraps(process)
+    def wrapper(*, repository, **kwargs):
+        try:
+            metadata = process(repository=repository, **kwargs)
+        except (AccessRefusedError, CloudflareBlockedError, DownloadSizeExceeded):
+            raise  # a definite answer, also when a fallback after an outage got it
+        except Exception as e:
+            cause = e
+            while cause is not None:
+                outage = as_service_unavailable(cause, "", repository.name)
+                if outage is e:
+                    raise
+                if outage is not None:
+                    raise outage from e
+                cause = cause.__cause__ or cause.__context__
+            raise
+        outage = repository.outage
+        if outage and not (metadata.get("envelope") or metadata.get("tbox")):
+            raise outage
+        return metadata
+
+    return wrapper
+
+
+@_report_outage
 def _process_remote_download(
     repository,
     tmp,

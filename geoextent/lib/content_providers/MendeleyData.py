@@ -3,7 +3,7 @@ from requests import HTTPError
 from .providers import DoiProvider
 from ..extent import *
 from .. import helpfunctions as hf
-from ..exceptions import CloudflareBlockedError
+from ..exceptions import CloudflareBlockedError, ServiceUnavailableError
 
 
 class MendeleyData(DoiProvider):
@@ -106,7 +106,7 @@ class MendeleyData(DoiProvider):
         """
         try:
             record = self._get_metadata()
-        except (HTTPError, ValueError):
+        except (HTTPError, ServiceUnavailableError, ValueError):
             return None
         version = record.get("version") if isinstance(record, dict) else None
         return str(version) if version is not None else None
@@ -125,6 +125,8 @@ class MendeleyData(DoiProvider):
                 resp.raise_for_status()
                 self.record = resp.json()
                 return self.record
+            except ServiceUnavailableError:
+                raise
             except Exception as e:
                 m = (
                     "The Mendeley Data dataset: "

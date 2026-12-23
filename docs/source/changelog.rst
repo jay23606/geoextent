@@ -31,6 +31,7 @@ Unreleased
 
 - **Bug fixes**
 
+  - When a repository is down (HTTP 502, 503 or 504, no connection, or a timeout), geoextent now says so and asks to try again later, instead of asking to check the identifier for typos, returning an empty result, or querying Harvard Dataverse about a dataset held elsewhere; in Python this is ``geoextent.lib.exceptions.ServiceUnavailableError``.
   - BGR PDF archives no longer print 'Headers Error' log lines during file format detection; GDAL's PDF driver emits these diagnostics for non-geospatial PDFs in archives, which were logged at INFO level and cluttered the output (:issue:`154`).
   - CSV handler no longer picks up shapefile auxiliary files (``.cpg``, ``.shx``, ``.dbf``, ``.prj``, etc.); extraction previously failed with 'min() iterable argument is empty' errors (:issue:`155`).
   - Network tests no longer skip on HTTP 404/403 responses; such errors are now properly asserted using ``pytest.raises(requests.HTTPError)`` instead of being caught as transient network failures (:issue:`156`).

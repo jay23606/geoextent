@@ -37,6 +37,7 @@ from datetime import datetime, timezone
 from urllib.parse import quote, unquote, urlparse
 
 from geoextent.lib.content_providers.providers import ContentProvider, create_session
+from geoextent.lib.exceptions import ServiceUnavailableError
 
 logger = logging.getLogger("geoextent")
 
@@ -169,8 +170,16 @@ class GEOMARMaps(ContentProvider):
     # --- API ---------------------------------------------------------------
 
     def _get_json(self, url):
-        """JSON from ``url``, or None for HTTP errors or non-JSON answers."""
-        response = self._get(url, timeout=60)
+        """JSON from ``url``, or None for HTTP errors or non-JSON answers.
+
+        An outage gives None as well, since one endpoint can answer while
+        another does not; without any extent the extraction reports it.
+        """
+        try:
+            response = self._get(url, timeout=60)
+        except ServiceUnavailableError as e:
+            logger.warning("%s", e)
+            return None
         if not response.ok:
             logger.debug("HTTP %s for %s", response.status_code, url)
             return None

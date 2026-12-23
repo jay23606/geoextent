@@ -5,6 +5,7 @@ import json
 from xml.etree import ElementTree as ET
 from urllib.parse import urlencode
 from .providers import DoiProvider
+from ..exceptions import ServiceUnavailableError
 from .. import helpfunctions as hf
 
 logger = logging.getLogger("geoextent")
@@ -278,6 +279,8 @@ class BGR(DoiProvider):
                     f"DOI resolution returned status {response.status_code}"
                 )
 
+        except ServiceUnavailableError:
+            raise
         except Exception as e:
             logger.error(f"Error resolving BGR DOI {doi}: {e}")
             raise Exception(f"Failed to resolve BGR DOI {doi}: {e}")
@@ -311,6 +314,8 @@ class BGR(DoiProvider):
             root = ET.fromstring(response.content)
             return root
 
+        except ServiceUnavailableError:
+            raise
         except Exception as e:
             logger.error(f"Error fetching BGR record {dataset_id}: {e}")
             raise Exception(f"Failed to fetch BGR dataset {dataset_id}: {e}")
@@ -350,6 +355,8 @@ class BGR(DoiProvider):
             root = ET.fromstring(response.content)
             return root
 
+        except ServiceUnavailableError:
+            raise
         except Exception as e:
             logger.error(f"Error searching BGR records: {e}")
             raise Exception(f"Failed to search BGR records: {e}")

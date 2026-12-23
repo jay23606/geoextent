@@ -8,7 +8,7 @@ import webbrowser
 import zipfile
 from .lib import extent
 from .lib import helpfunctions as hf
-from .lib.exceptions import DownloadSizeExceeded
+from .lib.exceptions import DownloadSizeExceeded, ServiceUnavailableError
 
 logging.basicConfig(
     level=logging.WARNING, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
@@ -121,7 +121,11 @@ class readable_file_or_dir(argparse.Action):
         from .lib.content_providers.providers import find_provider
         from .lib.extent import _get_content_providers
 
-        provider = find_provider(candidate, _get_content_providers())
+        try:
+            provider = find_provider(candidate, _get_content_providers())
+        except ServiceUnavailableError:
+            # The extraction reports the outage, unless this is a local file
+            return not os.path.exists(candidate)
         if provider is not None:
             return True
 

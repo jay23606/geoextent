@@ -309,7 +309,7 @@ JSON-LD machinery rather than duplicating HTML parsing.
 ### Test Exception Handling
 
 - **Never use broad `except Exception: pytest.skip(...)`** in tests — this silently hides real bugs.
-- Use `except NETWORK_SKIP_EXCEPTIONS` (defined in `conftest.py`) for network-dependent tests that should be skipped on transient network failures: `(requests.RequestException, ConnectionError, TimeoutError, OSError)`.
+- Use `except NETWORK_SKIP_EXCEPTIONS` (defined in `conftest.py`) for network-dependent tests that should be skipped while a service is down (HTTP 502/503/504, no connection, timeout, rate limit). HTTP 403/404 and bot checks must fail the test, so never add `OSError` or `requests.RequestException`, which include `requests.HTTPError`. A `ServiceUnavailableError` that a network test does not catch is skipped by `conftest.py`.
 - Only catch exceptions that are expected and specific. If a test fails due to a code bug, it should fail loudly, not be silently skipped.
 - Periodically audit tests for overly broad exception catches that may mask regressions.
 

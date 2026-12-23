@@ -5,16 +5,18 @@ from datetime import datetime
 from requests import HTTPError
 from .providers import DoiProvider
 from .. import helpfunctions as hf
-from ..exceptions import DownloadLimitReached
+from ..exceptions import DownloadLimitReached, ServiceUnavailableError
 import requests
 
 
-class PangaeaUnavailableError(Exception):
+class PangaeaUnavailableError(ServiceUnavailableError):
     """PANGAEA could not be reached or answered with a server error (5xx)."""
 
 
 def _unavailable_reason(exc):
     """Return a short reason if ``exc`` means PANGAEA is unavailable, else None."""
+    if isinstance(exc, ServiceUnavailableError):
+        return exc.reason
     if isinstance(exc, requests.Timeout):
         return "request timed out"
     if isinstance(exc, requests.ConnectionError):
@@ -149,8 +151,14 @@ class Pangaea(DoiProvider):
             reason = _unavailable_reason(e)
             if reason:
                 raise PangaeaUnavailableError(
-                    f"PANGAEA is temporarily unavailable for dataset "
-                    f"{self.dataset_id} ({reason}); try again later"
+                    url,
+                    self.name,
+                    reason,
+                    getattr(e.response, "status_code", None),
+                    message=(
+                        f"PANGAEA is temporarily unavailable for dataset "
+                        f"{self.dataset_id} ({reason}); try again later"
+                    ),
                 ) from e
             raise Exception(f"Failed to fetch web page: {e}")
         except Exception as e:

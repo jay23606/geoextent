@@ -266,9 +266,13 @@ def validate_remote_identifier(identifier: str) -> Dict[str, Any]:
     """
     from .extent import _get_content_providers
     from .content_providers.providers import find_provider
+    from .exceptions import ServiceUnavailableError
 
     providers = _get_content_providers()
-    provider = find_provider(identifier, providers)
+    try:
+        provider = find_provider(identifier, providers)
+    except ServiceUnavailableError as e:
+        return {"valid": False, "provider": None, "message": str(e)}
 
     if provider is not None:
         return {

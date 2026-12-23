@@ -158,8 +158,10 @@ class GDIDE(DoiProvider):
                         self.record_uuid,
                     )
                     return True
-            except Exception:
+            except Exception as e:
                 logger.debug("GDI-DE CSW lookup failed for UUID %s", reference)
+                # OWSLib makes its own requests
+                self._note_outage(e, _CSW_URL)
             return False
 
         return False

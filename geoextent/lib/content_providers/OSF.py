@@ -5,7 +5,7 @@ import tempfile
 from requests import HTTPError
 from .providers import DoiProvider
 from .. import helpfunctions as hf
-from ..exceptions import DownloadLimitReached
+from ..exceptions import DownloadLimitReached, ServiceUnavailableError
 
 
 class _CountingWriter:
@@ -152,6 +152,8 @@ class OSF(DoiProvider):
                 .get("attributes", {})
                 .get("date_modified"),
             }
+        except ServiceUnavailableError:
+            raise
         except requests.RequestException as e:
             raise Exception(f"Failed to fetch OSF API metadata: {e}")
 
@@ -327,6 +329,8 @@ class OSF(DoiProvider):
             )
             return all_files
 
+        except ServiceUnavailableError:
+            raise
         except requests.RequestException as e:
             raise Exception(f"Failed to get file metadata via OSF API: {e}")
 

@@ -2,7 +2,7 @@ from pathlib import Path
 from requests import HTTPError
 import urllib.parse
 from .providers import DoiProvider
-from ..exceptions import DownloadLimitReached
+from ..exceptions import DownloadLimitReached, ServiceUnavailableError
 from .. import helpfunctions as hf
 from ..extent import *
 
@@ -97,6 +97,8 @@ class Dryad(DoiProvider):
                     throttle=self.throttle,
                 )
                 self.record = resp.json()
+            except ServiceUnavailableError:
+                raise
             except Exception:
                 m = "The Dryad dataset : " + self.get_url + " does not exist"
                 self.log.warning(m)

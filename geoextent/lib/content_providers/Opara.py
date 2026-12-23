@@ -4,6 +4,7 @@ import re
 from requests import HTTPError
 from .providers import DoiProvider
 from .. import helpfunctions as hf
+from ..exceptions import ServiceUnavailableError
 
 
 class Opara(DoiProvider):
@@ -67,6 +68,8 @@ class Opara(DoiProvider):
                 try:
                     self.item_uuid = self._resolve_doi_to_uuid(doi)
                     return True
+                except ServiceUnavailableError:
+                    raise
                 except Exception as e:
                     self.log.debug(f"Failed to resolve DOI {doi}: {e}")
                     return False
@@ -80,6 +83,8 @@ class Opara(DoiProvider):
             try:
                 self.item_uuid = self._resolve_doi_to_uuid(doi)
                 return True
+            except ServiceUnavailableError:
+                raise
             except Exception as e:
                 self.log.debug(f"Failed to resolve DOI {doi}: {e}")
                 return False
@@ -105,6 +110,8 @@ class Opara(DoiProvider):
             try:
                 self.item_uuid = self._resolve_handle_to_uuid(handle)
                 return True
+            except ServiceUnavailableError:
+                raise
             except Exception as e:
                 self.log.debug(f"Failed to resolve handle {handle}: {e}")
                 return False
@@ -116,6 +123,8 @@ class Opara(DoiProvider):
                 if resp.status_code == 200:
                     self.item_uuid = reference.lower()
                     return True
+            except ServiceUnavailableError:
+                raise
             except Exception:
                 self.log.debug("Opara API check failed for UUID %s", reference)
             return False

@@ -38,7 +38,7 @@ import json
 from urllib.parse import urlparse, parse_qs
 from requests import HTTPError
 from .providers import DoiProvider
-from ..exceptions import DownloadSizeExceeded
+from ..exceptions import DownloadSizeExceeded, ServiceUnavailableError
 from .. import helpfunctions as hf
 
 
@@ -259,6 +259,11 @@ class Dataverse(DoiProvider):
             if self._is_known_dataverse_host(host):
                 return host
 
+        except ServiceUnavailableError as e:
+            if not e.host.endswith("doi.org"):
+                # The repository is down; another installation cannot help
+                raise
+            self.log.warning(f"Failed to discover host from DOI {doi}: {e}")
         except HTTPError as e:
             # The DOI resolved, but the repository it points to refused the
             # request: say so, instead of asking another installation about it
@@ -340,6 +345,8 @@ class Dataverse(DoiProvider):
             self.dataset_metadata = data["data"]
             return self.dataset_metadata
 
+        except ServiceUnavailableError:
+            raise
         except Exception as e:
             self.log.error(f"Failed to retrieve dataset metadata: {e}")
             raise HTTPError(f"Failed to retrieve Dataverse dataset metadata: {e}")
@@ -528,6 +535,8 @@ class Dataverse(DoiProvider):
 
         except DownloadSizeExceeded:
             # Not wrapped, so that the CLI can ask whether to continue
+            raise
+        except ServiceUnavailableError:
             raise
         except Exception as e:
             self.log.error(f"Error downloading Dataverse dataset: {e}")

@@ -25,7 +25,7 @@ import requests
 from osgeo import ogr
 
 from geoextent.lib import helpfunctions as hf
-from geoextent.lib.exceptions import DownloadSizeExceeded
+from geoextent.lib.exceptions import DownloadSizeExceeded, ServiceUnavailableError
 from geoextent.lib.content_providers.providers import (
     ContentProvider,
     create_session,
@@ -347,7 +347,11 @@ class NFDI4Earth(ContentProvider):
         from geoextent.lib.extent import _get_content_providers
         from geoextent.lib.content_providers.providers import find_provider
 
-        provider = find_provider(reference, _get_content_providers())
+        try:
+            provider = find_provider(reference, _get_content_providers())
+        except ServiceUnavailableError as e:
+            logger.warning("NFDI4Earth: reference not followed: %s", e)
+            return None
         if provider is None:
             logger.info(
                 "NFDI4Earth: external reference %s not matched by any provider, skipping",

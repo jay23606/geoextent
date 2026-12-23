@@ -1,5 +1,9 @@
 """Custom exceptions for geoextent."""
 
+from urllib.parse import urlparse
+
+import requests
+
 
 class CloudflareBlockedError(Exception):
     """Raised when a content provider is blocked by Cloudflare protection.
@@ -42,6 +46,37 @@ class AccessRefusedError(Exception):
             f"{provider}: the server refused the request to {url} "
             f"(HTTP {status_code}); the service may have restricted access"
         )
+
+
+class ServiceUnavailableError(requests.ConnectionError):
+    """Raised when a service is down: HTTP 502/503/504, no connection, timeout.
+
+    Separates an outage, which may be over later, from an answer about the
+    requested resource (unknown, refused). It is a ``requests.ConnectionError``
+    so that code handling unreachable hosts covers it.
+
+    Attributes:
+        url: The URL that was requested (after redirects)
+        provider: Name of the content provider
+        reason: Short description, e.g. ``"request timed out"``
+        status_code: The HTTP status code, or None if there was no answer
+    """
+
+    def __init__(self, url, provider, reason, status_code=None, message=None, **kwargs):
+        self.url = url
+        self.provider = provider
+        self.reason = reason
+        self.status_code = status_code
+        super().__init__(
+            message
+            or f"{provider}: {self.host} is unavailable ({reason}); try again later",
+            **kwargs,
+        )
+
+    @property
+    def host(self):
+        """Host name of the unavailable service."""
+        return urlparse(self.url).netloc or self.url
 
 
 class DownloadSizeExceeded(Exception):

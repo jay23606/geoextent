@@ -1,3 +1,4 @@
+import requests
 from requests import Session, HTTPError, RequestException
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
@@ -15,7 +16,11 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from threading import Lock
 
-from geoextent.lib.exceptions import CloudflareBlockedError, DownloadLimitReached
+from geoextent.lib.exceptions import (
+    CloudflareBlockedError,
+    DownloadLimitReached,
+    ServiceUnavailableError,
+)
 
 # Seconds to wait for a TCP connection before giving up (per attempt; the
 # session's Retry policy may retry).
@@ -32,6 +37,10 @@ DEFAULT_RATE_LIMIT_MAX_WAIT = 60
 
 # Wait used when a 429 answer gives no hint about how long to wait
 _UNKNOWN_RATE_LIMIT_WAIT = 60
+
+
+# HTTP status codes that mean "the service is down", not "the request is wrong"
+_OUTAGE_STATUS = (502, 503, 504)
 
 
 # File names (without extension, lower case) of documentation files that are
@@ -62,6 +71,44 @@ class RateLimitError(RequestException):
         self.max_wait = max_wait
 
 
+def as_service_unavailable(exc, url, provider):
+    """Return ``exc`` as a ServiceUnavailableError, or None if it is no outage.
+
+    Args:
+        exc: The exception a request raised
+        url: The requested URL, used if ``exc`` does not know it
+        provider: Name of the content provider
+    """
+    if isinstance(exc, ServiceUnavailableError):
+        return exc
+
+    response = getattr(exc, "response", None)
+    request = getattr(exc, "request", None)
+    # The URL after redirects, e.g. of the landing page instead of doi.org
+    url = getattr(response, "url", None) or getattr(request, "url", None) or url
+
+    if isinstance(exc, HTTPError):
+        status = getattr(response, "status_code", None)
+        if status not in _OUTAGE_STATUS:
+            return None
+        reason = f"HTTP {status} {response.reason or ''}".strip()
+    elif isinstance(exc, requests.exceptions.SSLError):
+        return None  # e.g. an expired certificate; waiting does not help
+    elif isinstance(exc, (requests.ConnectionError, requests.Timeout)):
+        status = None
+        # A read timeout is a ConnectionError once its retries are used up
+        timed_out = isinstance(exc, requests.Timeout) or "timed out" in str(exc)
+        reason = "request timed out" if timed_out else "connection failed"
+    else:
+        return None
+
+    error = ServiceUnavailableError(
+        url, provider, reason, status, request=request, response=response
+    )
+    error.__cause__ = exc
+    return error
+
+
 class _DefaultTimeoutAdapter(HTTPAdapter):
     """HTTPAdapter that applies the default timeouts when the caller sets none."""
 
@@ -72,17 +119,41 @@ class _DefaultTimeoutAdapter(HTTPAdapter):
 
 
 def find_provider(reference, content_providers):
-    """Select a provider, resolving the DOI via doi.org at most once (#138)."""
+    """Select a provider, resolving the DOI via doi.org at most once (#138).
+
+    Returns:
+        A provider instance that accepts ``reference``, or None.
+
+    Raises:
+        ServiceUnavailableError: If no provider accepts ``reference``, but one
+            of them could not check it because a service is down.
+    """
     # One dict per lookup, shared by all provider instances tried (like
     # ``gazetteer_cache`` in ``from_remote``); it maps DOI to landing URL.
     doi_cache = {}
-    provider = _find_provider(reference, content_providers, doi_cache)
+    outages = []
+    provider = _find_provider(reference, content_providers, doi_cache, outages)
     if provider is not None:
         provider._doi_cache = None  # later get_url calls resolve afresh
+        provider._outages = {}  # those of the lookup do not matter any more
+    elif outages:
+        outage = outages[0]
+        raise ServiceUnavailableError(
+            outage.url,
+            outage.provider,
+            outage.reason,
+            outage.status_code,
+            message=(
+                f"'{reference}' could not be looked up: {outage.host} is "
+                f"unavailable ({outage.reason}); try again later"
+            ),
+            request=outage.request,
+            response=outage.response,
+        ) from outage
     return provider
 
 
-def _find_provider(reference, content_providers, doi_cache):
+def _find_provider(reference, content_providers, doi_cache, outages):
     """Two-phase provider selection: fast DOI prefix match, then full validation.
 
     Phase 1 checks each provider's ``doi_prefixes`` class attribute against the
@@ -92,6 +163,8 @@ def _find_provider(reference, content_providers, doi_cache):
     Phase 2 falls back to calling ``validate_provider()`` on every provider,
     which may trigger DOI resolution via doi.org.  Exceptions (e.g. from an
     unreachable host) are caught and logged so that the next provider is tried.
+    Outages the providers ran into are appended to the list ``outages``, those
+    of the provider that owns the DOI prefix first.
 
     Returns:
         A provider instance whose ``validate_provider()`` returned True, or None.
@@ -116,6 +189,8 @@ def _find_provider(reference, content_providers, doi_cache):
                     "raised an exception, continuing",
                     provider_class.__name__,
                 )
+            if provider.outage:
+                outages.append(provider.outage)
             # Prefix matched this provider; no other provider should share it.
             break
 
@@ -142,7 +217,8 @@ def _find_provider(reference, content_providers, doi_cache):
                 "Provider %s raised an exception during validation, skipping",
                 provider_class.__name__,
             )
-            continue
+        if provider.outage:
+            outages.append(provider.outage)
 
     return None
 
@@ -310,23 +386,81 @@ class ContentProvider:
     # Total seconds a single request may wait for rate limit (429) answers
     rate_limit_max_wait = DEFAULT_RATE_LIMIT_MAX_WAIT
 
+    # URL -> ServiceUnavailableError of requests that met an outage and did not
+    # succeed since. Many callers continue without the answer; this lets
+    # ``find_provider`` and the extraction tell "down" from "not found".
+    _outages = None
+
     def __init__(self):
         self.log = logging.getLogger("geoextent")
 
+    @property
+    def outage(self):
+        """The first unresolved outage this provider met, or None."""
+        return next(iter((self._outages or {}).values()), None)
+
+    def _note_outage(self, exc, url):
+        """Remember ``exc`` if it is an outage; return it as such, else None."""
+        error = as_service_unavailable(exc, url, getattr(self, "name", "geoextent"))
+        if error is not None:
+            if self._outages is None:
+                self._outages = {}
+            self._outages[url] = error
+        return error
+
     def _get(self, url, max_wait=None, **kwargs):
-        """``session.get`` with the bounded 429 wait; other errors are returned."""
+        """``session.get`` with the bounded 429 wait.
+
+        Raises :class:`ServiceUnavailableError` if the service is down (HTTP
+        502/503/504, no connection, timeout); other errors are returned.
+        """
         return self._send_with_rate_limit("get", url, max_wait=max_wait, **kwargs)
 
     def _head(self, url, max_wait=None, **kwargs):
-        """``session.head`` with the bounded 429 wait; other errors are returned."""
+        """``session.head`` with the bounded 429 wait.
+
+        Raises :class:`ServiceUnavailableError` if there is no answer; HTTP
+        errors are returned.
+        """
         return self._send_with_rate_limit("head", url, max_wait=max_wait, **kwargs)
 
     def _send_with_rate_limit(self, method, url, max_wait=None, **kwargs):
         """Send with ``self.session``; see :func:`send_with_rate_limit`."""
         budget = self.rate_limit_max_wait if max_wait is None else max_wait
-        return send_with_rate_limit(
-            self.session, method, url, max_wait=budget, **kwargs
-        )
+        try:
+            response = send_with_rate_limit(
+                self.session, method, url, max_wait=budget, **kwargs
+            )
+            if response.status_code in _OUTAGE_STATUS:
+                # A Cloudflare challenge can be a 503, but is not an outage
+                self._raise_for_cloudflare_challenge(response, url)
+                response.raise_for_status()
+        except RequestException as e:
+            error = self._note_outage(e, url)
+            if error is None:
+                raise
+            if e.response is not None:
+                if method == "head":
+                    return e.response
+                if kwargs.get("stream"):
+                    # Nobody reads an error body; give the connection back
+                    e.response.close()
+            raise error
+        if self._outages:
+            self._outages.pop(url, None)
+        return response
+
+    def _raise_for_cloudflare_challenge(self, response, url):
+        """Raise CloudflareBlockedError if ``response`` is a Cloudflare challenge.
+
+        Cloudflare marks its bot check ("Just a moment...") with the response
+        header ``cf-mitigated: challenge``; a plain 403 is not a challenge.
+        """
+        if (
+            response.status_code in (403, 503)
+            and response.headers.get("cf-mitigated", "").lower() == "challenge"
+        ):
+            raise CloudflareBlockedError(url, self.name, response.status_code)
 
     _seconds_until_reset = staticmethod(_seconds_until_reset)
 
@@ -459,18 +593,6 @@ class DoiProvider(ContentProvider):
         finally:
             response.close()
         return written
-
-    def _raise_for_cloudflare_challenge(self, response, url):
-        """Raise CloudflareBlockedError if ``response`` is a Cloudflare challenge.
-
-        Cloudflare marks its bot check ("Just a moment...") with the response
-        header ``cf-mitigated: challenge``; a plain 403 is not a challenge.
-        """
-        if (
-            response.status_code in (403, 503)
-            and response.headers.get("cf-mitigated", "").lower() == "challenge"
-        ):
-            raise CloudflareBlockedError(url, self.name, response.status_code)
 
     def _download_file_optimized(
         self, url, filepath, chunk_size=None, show_progress=False

@@ -2,6 +2,7 @@ from requests import HTTPError
 from .providers import DoiProvider
 from ..extent import *
 from .. import helpfunctions as hf
+from ..exceptions import ServiceUnavailableError
 
 
 class FourTU(DoiProvider):
@@ -92,6 +93,8 @@ class FourTU(DoiProvider):
                 resp.raise_for_status()
                 self.record = resp.json()
                 return self.record
+            except ServiceUnavailableError:
+                raise
             except Exception as e:
                 m = (
                     "The 4TU.ResearchData item with id "

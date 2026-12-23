@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 from requests import HTTPError
 
 from .providers import DoiProvider
-from ..exceptions import DownloadLimitReached
+from ..exceptions import DownloadLimitReached, ServiceUnavailableError
 from .. import helpfunctions as hf
 
 logger = logging.getLogger("geoextent")
@@ -242,6 +242,8 @@ class InvenioRDM(DoiProvider):
             resp.raise_for_status()
             self.record = resp.json()
             return self.record
+        except ServiceUnavailableError:
+            raise
         except Exception as e:
             m = "The {} record {} does not exist or is not accessible: {}".format(
                 self.name, self.record_id, e

@@ -13,6 +13,7 @@ import re
 from abc import abstractmethod
 from requests import HTTPError
 from .providers import DoiProvider
+from ..exceptions import ServiceUnavailableError
 from .. import helpfunctions as hf
 
 
@@ -81,6 +82,8 @@ class CKANProvider(DoiProvider):
             )
             return self.metadata
 
+        except ServiceUnavailableError:
+            raise
         except Exception as e:
             error_msg = (
                 f"The {self.name} dataset {self.dataset_id} could not be retrieved. "
