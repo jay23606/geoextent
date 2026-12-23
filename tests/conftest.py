@@ -21,6 +21,7 @@ Set ``GEOEXTENT_TEST_TRIES`` to change how often a request is sent to a server
 that does not answer (CI uses 2, so that services that are down cost less time).
 """
 
+import logging
 import os
 import socket
 
@@ -136,6 +137,16 @@ def _is_local(host):
     if not isinstance(host, str):
         return False
     return host in ("localhost", "::1") or host.startswith(("127.", "/"))
+
+
+@pytest.fixture(autouse=True)
+def restore_log_levels():
+    """Undo log levels set by in-process CLI runs, e.g. CRITICAL by --quiet."""
+    loggers = [logging.getLogger(), logging.getLogger("geoextent")]
+    levels = [logger.level for logger in loggers]
+    yield
+    for logger, level in zip(loggers, levels):
+        logger.setLevel(level)
 
 
 @pytest.fixture(autouse=True)
