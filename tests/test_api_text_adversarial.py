@@ -250,6 +250,12 @@ def _from_text(text, **kwargs):
     return extent.from_text(text, tbox=True, ner_auto_download=False, **kwargs)
 
 
+def _from_file(path, **kwargs):
+    return extent.from_file(
+        str(path), bbox=True, text_method="ner", ner_auto_download=False, **kwargs
+    )
+
+
 def _span(sentence, phrase):
     start = sentence.index(phrase)
     return start, start + len(phrase)
@@ -334,9 +340,7 @@ def test_from_file(category, ask_gazetteer):
     """
     ask_gazetteer({}, default=[(1.0, 2.0)])
     path = FIXTURES / f"{category}.txt"
-    result = extent.from_file(
-        str(path), bbox=True, text_method="ner", ner_auto_download=False
-    )
+    result = _from_file(path)
     assert result["geoextent_handler"] == "handle_text"
     assert result["source_text"] == path.read_text(encoding="utf-8")
     assert result["place_names"]
@@ -348,13 +352,7 @@ def test_from_file_keeps_unmatched_mentions(convex_hull, ask_gazetteer):
     """from_file reports the mentions even if none matched, like from_text."""
     looked_up = ask_gazetteer({})
     path = FIXTURES / "misspelling.txt"
-    result = extent.from_file(
-        str(path),
-        bbox=True,
-        convex_hull=convex_hull,
-        text_method="ner",
-        ner_auto_download=False,
-    )
+    result = _from_file(path, convex_hull=convex_hull)
     assert "Reykjavick" in looked_up
     assert [r["name"] for r in result["place_names"]] == looked_up
     assert not any(r["matched"] for r in result["place_names"])
@@ -370,9 +368,7 @@ def test_from_file_without_mentions_does_not_echo_the_text(tmp_path, ask_gazette
     looked_up = ask_gazetteer({})
     path = tmp_path / "plain.txt"
     path.write_text("The filter was cleaned and dried.\n", encoding="utf-8")
-    result = extent.from_file(
-        str(path), bbox=True, text_method="ner", ner_auto_download=False
-    )
+    result = _from_file(path)
     assert looked_up == []
     assert "source_text" not in result
     assert "place_names" not in result

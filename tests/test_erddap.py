@@ -7,7 +7,6 @@ unchanged). The network test is in ``test_api_erddap.py``.
 
 import csv
 import io
-import logging
 from pathlib import Path
 from urllib.parse import parse_qsl, urlparse
 
@@ -16,7 +15,7 @@ import requests
 from requests.adapters import HTTPAdapter
 
 import geoextent.lib.extent as geoextent
-from geoextent.lib.content_providers.ERDDAP import ERDDAP, _boxes
+from geoextent.lib.content_providers.ERDDAP import ERDDAP, _longitudes
 from geoextent.lib.content_providers.providers import RateLimitError, find_provider
 from geoextent.lib.exceptions import ServiceUnavailableError
 from geoextent.lib.extent import _get_content_providers
@@ -90,14 +89,6 @@ def serve(monkeypatch):
         return urls
 
     return install
-
-
-@pytest.fixture
-def log(caplog):
-    # Set the level explicitly: CLI tests in the same worker may leave the
-    # geoextent logger at CRITICAL
-    with caplog.at_level(logging.WARNING, logger="geoextent"):
-        yield caplog
 
 
 def _extract(url, **kwargs):
@@ -194,11 +185,9 @@ def test_server_below_a_path_prefix(serve):
 
 def test_rate_limited_unknown_host_is_accepted(serve):
     """The extraction then reports the rate limit."""
-
-    def handler(request):
-        raise RateLimitError("wait 120 s", url=request.url, retry_after=120)
-
-    urls = serve(handler)
+    urls = serve(
+        lambda request: RateLimitError("wait 120 s", url=request.url, retry_after=120)
+    )
     provider = ERDDAP()
     assert provider.validate_provider(f"{_UNKNOWN}/tabledap/abc.html")
     assert len(urls) == 1
@@ -256,25 +245,24 @@ def test_global_datasets_with_other_longitude_conventions(serve, dataset_id):
 @pytest.mark.parametrize(
     "west,east,expected",
     [
-        (-180, 180, [(-180, 180)]),
-        (155.0, 180.0, [(155.0, 180.0)]),
-        (0.0, 180.0, [(0.0, 180.0)]),
-        (190.0, 200.0, [(-170.0, -160.0)]),
-        (190.0, 190.0, [(-170.0, -170.0)]),
-        (180.0, 190.0, [(-180.0, -170.0)]),
-        (190.0, 360.0, [(-170.0, 0.0)]),
-        (-190.0, -185.0, [(170.0, 175.0)]),
-        # across the antimeridian: one box on each side
-        (170.0, 190.0, [(170.0, 180.0), (-180.0, -170.0)]),
-        (-190.0, -170.0, [(170.0, 180.0), (-180.0, -170.0)]),
+        (-180, 180, (-180, 180)),
+        (155.0, 180.0, (155.0, 180.0)),
+        (0.0, 180.0, (0.0, 180.0)),
+        (190.0, 200.0, (-170.0, -160.0)),
+        (190.0, 190.0, (-170.0, -170.0)),
+        (180.0, 190.0, (-180.0, -170.0)),
+        (190.0, 360.0, (-170.0, 0.0)),
+        (-190.0, -185.0, (170.0, 175.0)),
+        # across the antimeridian: all longitudes
+        (170.0, 190.0, (-180.0, 180.0)),
+        (-190.0, -170.0, (-180.0, 180.0)),
         # a full turn or more
-        (0.0, 360.0, [(-180.0, 180.0)]),
-        (74.0, 434.0, [(-180.0, 180.0)]),
+        (0.0, 360.0, (-180.0, 180.0)),
+        (74.0, 434.0, (-180.0, 180.0)),
     ],
 )
 def test_longitude_normalisation(west, east, expected):
-    boxes = _boxes(west, 10.0, east, 20.0)
-    assert boxes == [(w, 10.0, e, 20.0) for w, e in expected]
+    assert _longitudes(west, east) == expected
 
 
 def _with_row(**values):
@@ -298,12 +286,12 @@ def _with_row(**values):
     return handler
 
 
-def test_antimeridian_crossing_spans_all_longitudes_with_a_warning(serve, log):
+def test_antimeridian_crossing_spans_all_longitudes_with_a_warning(serve, caplog):
     """geoextent has no antimeridian support (see GEOMAR Maps, OSIS)."""
     serve(_with_row(minLongitude="170.0", maxLongitude="190.0"))
     result = _extract(f"{_EMSO}/tabledap/abc.html")
     assert result["envelope"] == [3.0, -180.0, 4.0, 180.0]
-    assert "antimeridian" in log.text
+    assert "antimeridian" in caplog.text
 
 
 def test_near_real_time_table_has_an_open_end(serve):
@@ -334,33 +322,33 @@ def test_incomplete_time_range_gives_no_tbox(serve, protocol, values):
     assert not result.get("tbox")
 
 
-def test_known_end_without_start_gives_no_tbox(serve, log):
+def test_known_end_without_start_gives_no_tbox(serve, caplog):
     serve()
     result = _extract(f"{_IFREMER}/tabledap/SDC_BLS_AGG_V2.html")
     assert result["envelope"] == pytest.approx([40.9188, 27.4546, 47.2, 41.793])
     assert not result.get("tbox")
-    assert "no usable time range" in log.text
+    assert "no usable time range" in caplog.text
 
 
 # --- no spatial metadata -------------------------------------------------------
 
 
-def test_nan_extent_keeps_the_time_range(serve, log):
+def test_nan_extent_keeps_the_time_range(serve, caplog):
     urls = serve()
     result = _extract(f"{_EMSO}/tabledap/Emso_Ligure_Dyfamed_TSCTD.html")
     assert not result.get("envelope")
     assert result["tbox"] == ["2009-08-03", "2026-03-30"]
-    assert "has no spatial metadata" in log.text
+    assert "has no spatial metadata" in caplog.text
     # The metadata fallback does not repeat the request
     assert len(urls) == 1
 
 
-def test_dataset_without_any_extent(serve, log):
+def test_dataset_without_any_extent(serve, caplog):
     urls = serve()
     result = _extract(f"{_IFREMER}/tabledap/ArgoFloats-reference-CTD.html")
     assert not result.get("envelope")
     assert not result.get("tbox")
-    assert "has no spatial metadata" in log.text
+    assert "has no spatial metadata" in caplog.text
     assert len(urls) == 1
 
 
@@ -372,12 +360,12 @@ def test_dataset_without_any_extent(serve, log):
         "OceanGlidersGDACTrajectories",  # 696970.15
     ],
 )
-def test_impossible_coordinates_give_no_box(serve, log, dataset_id):
+def test_impossible_coordinates_give_no_box(serve, caplog, dataset_id):
     """Fill values in the server's range must not end up in a box."""
     serve()
     result = _extract(f"{_IFREMER}/tabledap/{dataset_id}.html")
     assert not result.get("envelope")
-    assert "outside the valid range" in log.text
+    assert "outside the valid range" in caplog.text
 
 
 def test_rounding_error_at_the_poles_is_no_fill_value(serve):

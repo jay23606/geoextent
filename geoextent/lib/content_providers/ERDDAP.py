@@ -47,6 +47,7 @@ from geoextent.lib.content_providers.providers import (
     create_session,
 )
 from geoextent.lib.exceptions import ServiceUnavailableError
+from geoextent.lib.geospatial_extent import envelope_to_polygon
 
 logger = logging.getLogger("geoextent")
 
@@ -100,30 +101,12 @@ def _date(text):
     return value.isoformat() if value.year > 1 else None
 
 
-def _boxes(west, south, east, north):
-    """Boxes (west, south, east, north) with longitudes in [-180, 180].
-
-    A range across the antimeridian gives two boxes, one on each side.
-    """
-    if east - west >= 360:
-        return [(-180.0, south, 180.0, north)]
+def _longitudes(west, east):
+    """Range with longitudes in [-180, 180]; all if it crosses the antimeridian."""
     if west < -180 or east > 180:
         shift = 360 * math.floor((west + 180) / 360)
         west, east = west - shift, east - shift
-    if east <= 180:
-        return [(west, south, east, north)]
-    return [(west, south, 180.0, north), (-180.0, south, east - 360, north)]
-
-
-def _geometry(boxes):
-    """GeoJSON geometry of ``boxes``; a Point if min and max are the same."""
-    west, south, east, north = boxes[0]
-    if len(boxes) == 1 and west == east and south == north:
-        return {"type": "Point", "coordinates": [west, south]}
-    polygons = [[[[w, s], [e, s], [e, n], [w, n], [w, s]]] for w, s, e, n in boxes]
-    if len(polygons) == 1:
-        return {"type": "Polygon", "coordinates": polygons[0]}
-    return {"type": "MultiPolygon", "coordinates": polygons}
+    return (west, east) if east <= 180 else (-180.0, 180.0)
 
 
 class ERDDAP(ContentProvider):
@@ -199,7 +182,6 @@ class ERDDAP(ContentProvider):
         self.base_url = f"{parsed.scheme}://{host}{m.group('base')}"
         self.protocol = m.group("protocol")
         self.dataset_id = m.group("id")
-        self._row = None
         self.name = f"ERDDAP ({host})"
         return parsed.hostname in _KNOWN_HOSTS or self._probe()
 
@@ -229,8 +211,10 @@ class ERDDAP(ContentProvider):
         """The dataset's row of ``allDatasets`` as a dict (requested once)."""
         if self._row is not None:
             return self._row
-        if self._probe_outage or self.no_answer:
-            raise self._probe_outage or self.outage
+        if self._probe_outage:
+            raise self._probe_outage
+        if self.no_answer:
+            raise self.outage
 
         url = (
             f"{self.base_url}/tabledap/allDatasets.csv?{_COLUMNS}"
@@ -288,8 +272,9 @@ class ERDDAP(ContentProvider):
             )
             return None
 
-        boxes = _boxes(west, max(south, -90.0), east, min(north, 90.0))
-        if len(boxes) > 1:
+        south, north = max(south, -90.0), min(north, 90.0)
+        new_west, new_east = _longitudes(west, east)
+        if east - west < 360 and new_east - new_west == 360:
             logger.warning(
                 "%s: the longitudes of dataset %s (%s to %s) cross the "
                 "antimeridian; the extent spans all longitudes",
@@ -298,7 +283,9 @@ class ERDDAP(ContentProvider):
                 west,
                 east,
             )
-        return _geometry(boxes)
+        if new_west == new_east and south == north:
+            return {"type": "Point", "coordinates": [new_west, south]}
+        return envelope_to_polygon([new_west, south, new_east, north])
 
     def _temporal(self, row):
         """(start, end) dates, or None; the end is None for an open range.
