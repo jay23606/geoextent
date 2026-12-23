@@ -24,6 +24,8 @@
 | [Copernicus]        | MSK_SNWPRB_60m                        | jp2   | [Copernicus Sentinel Data]    |
 | [Zenodo](https://zenodo.org/record/4323616)        | Churfirsten_30m                      | asc  | CC-BY 4.0    |
 | [FlatGeobuf](https://github.com/flatgeobuf/flatgeobuf/blob/master/test/data/countries.fgb) | countries | fgb | BSD-2-Clause |
+| [EMSO ERDDAP](https://erddap.emso.eu/erddap/tabledap/allDatasets.html) | allDatasets_emso (4 rows of the dataset listing) | csv | |
+| [Ifremer ERDDAP](https://erddap.ifremer.fr/erddap/tabledap/allDatasets.html) | allDatasets_ifremer (8 rows of the dataset listing) | csv | |
 
 [sf]: https://github.com/r-spatial/sf
 [geoextent]: https://github.com/nuest/geoextent

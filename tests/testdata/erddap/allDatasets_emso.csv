@@ -1,0 +1,6 @@
+datasetID,title,minLongitude,maxLongitude,minLatitude,maxLatitude,minTime,maxTime,tabledap,griddap,infoUrl
+,,degrees_east,degrees_east,degrees_north,degrees_north,UTC,UTC,,,
+allDatasets,* The List of All Active Datasets in this ERDDAP *,NaN,NaN,NaN,NaN,,,https://erddap-dev.emso.eu/erddap/tabledap/allDatasets,,https://erddap-dev.emso.eu/erddap
+EMSO-AZORES_SBE53_East_2016_2017,Azores_Lucky Strike_Autonomous devices_SBE53 East_2016-2017,-32.08088,-32.08088,37.2831,37.2831,2016-08-30T20:02:00Z,2017-07-24T09:43:05Z,https://erddap-dev.emso.eu/erddap/tabledap/EMSO-AZORES_SBE53_East_2016_2017,,https://wwz.ifremer.fr/
+E2M3A_CTD_meteo_CO2_pH_NRT,"E2M3A timeSeries, NRT in situ Observations",NaN,NaN,NaN,NaN,2026-01-01T00:00:00Z,,https://erddap-dev.emso.eu/erddap/tabledap/E2M3A_CTD_meteo_CO2_pH_NRT,,https://nodc.ogs.it
+Emso_Ligure_Dyfamed_TSCTD,Ligurian Sea_DYFAMED_mooring_TSCTD,NaN,NaN,NaN,NaN,2009-08-03T14:30:01Z,2026-03-30T05:30:00Z,https://erddap-dev.emso.eu/erddap/tabledap/Emso_Ligure_Dyfamed_TSCTD,,http://www.insu.cnrs.fr/environnement/atmosphere/moose-mediterranean-ocean-observing-system-on-environment

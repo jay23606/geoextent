@@ -38,6 +38,7 @@ from .content_providers import GDIDE
 from .content_providers import HALODB
 from .content_providers import GEOMARMaps
 from .content_providers import OSIS
+from .content_providers import ERDDAP
 from .content_providers import GBIF
 from .content_providers import SEANOE
 from .content_providers import GeoScienceWorld
@@ -106,6 +107,7 @@ def _get_content_providers():
         NFDI4Earth.NFDI4Earth,  # After DEIMS-SDR: URL-based, no DOIs, no collision risk
         GEOMARMaps.GEOMARMaps,  # maps.geomar.de expedition URLs only, no network in validation
         OSIS.OSIS,  # osis.geomar.de expedition URLs only, no network in validation
+        ERDDAP.ERDDAP,  # Before the journal providers and STAC: they request unknown URLs
         SEANOE.SEANOE,
         GeoScienceWorld.GeoScienceWorld,  # After SEANOE: no DOI prefix, validates via URL
         # journals umbrella: HTML-sniffing journal-platform providers, after

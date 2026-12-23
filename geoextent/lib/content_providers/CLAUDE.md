@@ -43,6 +43,7 @@ must be downloaded. Platform / API and notes summarise each provider.
 | `HALODB` | yes | GeoJSON search API | DLR aircraft research database; metadata-only; flight track geometry. |
 | `GEOMARMaps` | yes | maps.geomar.de | Expedition URLs only, metadata-only; ship track longitudes normalised to [-180, 180], researchArea polygon fallback; leg labels with `/` need `%252F`; bare labels rejected (collide with OSF ids). |
 | `OSIS` | yes | osis.geomar.de | Expedition URLs only (numeric ids), metadata-only; MultiPoint of event positions from `/api/v1/expeditions/{id}/events`; `planned_area_geojson` empty in practice; list endpoint ignores filters. |
+| `ERDDAP` | yes | ERDDAP `allDatasets` table | Generic, `/erddap/tabledap\|griddap/{id}` URLs; metadata-only; known hosts EMSO, Ifremer, CCMAR, others via `/erddap/version` probe (a host that is down is accepted, so the outage is reported); `tabledap` column may name another host, not used; longitudes normalised to [-180, 180]; fill values in ranges give no box; ordered before OJS/Janeway/STAC (they request unknown URLs); #147. |
 | `SEANOE` | yes | SEANOE REST API | Ifremer/SISMER marine science; metadata extraction + open-access file download; DOI 10.17882. |
 | `GeoScienceWorld` | yes | GSW / GeoRef | Metadata-only; GeoRef WKT coordinates; curl_cffi TLS impersonation for Cloudflare; refactor into `journals/` tracked in #115. |
 | `OJS` | yes | OJS landing pages | `journals/` umbrella; unambiguous generator meta-tag fingerprint; ordered before Janeway. |

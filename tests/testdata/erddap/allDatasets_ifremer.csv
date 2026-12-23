@@ -1,0 +1,10 @@
+datasetID,title,minLongitude,maxLongitude,minLatitude,maxLatitude,minTime,maxTime,tabledap,griddap,infoUrl
+,,degrees_east,degrees_east,degrees_north,degrees_north,UTC,UTC,,,
+ArgoFloats,Argo Float Measurements,-179.9998,180.0,-99.999,89.97058333333334,1997-07-28T20:26:20Z,2026-12-27T14:48:20Z,https://erddap.ifremer.fr/erddap/tabledap/ArgoFloats,,https://argo.ucsd.edu/
+ArgoFloats-index,ArgoFloats index,-999.999,346.813,-99.999,89.971,,,https://erddap.ifremer.fr/erddap/tabledap/ArgoFloats-index,,http://www.argodatamgt.org/DMQC/Reference-data-base
+ArgoFloats-reference-CTD,CTD Reference Measurements,NaN,NaN,NaN,NaN,,,,,
+PCM-Argo,"Argo, Profile Classification Model, North-Atlantic, Temperature",0.0,359.9981,0.0,64.998,1999-07-01T04:46:00Z,2014-12-06T17:52:00Z,https://erddap.ifremer.fr/erddap/tabledap/PCM-Argo,,https://wwz.ifremer.fr/
+OACP-Argo-Global,2000-2015 climatology of the Subtropical Mode Waters and Permanent Pycnocline properties in the World Ocean,-242.156,129.844,-61.642,64.358,,,,https://erddap.ifremer.fr/erddap/griddap/OACP-Argo-Global,https://doi.org/10.17882/56503
+SST_Anomalies_Caledonie,"Daily MUR SST, Final product",155.01,175.01,-27.0,-14.01,2014-01-16T09:00:00Z,2021-12-16T09:00:00Z,,https://erddap.ifremer.fr/erddap/griddap/SST_Anomalies_Caledonie,https://podaac.jpl.nasa.gov/ws/metadata/dataset/?format=iso&shortName=MUR-JPL-L4-GLOB-v04.1
+SDC_BLS_AGG_V2,SDC Black Sea Aggregation V2,27.4546,41.793,40.9188,47.2,,2019-06-02T12:07:00Z,https://erddap.ifremer.fr/erddap/tabledap/SDC_BLS_AGG_V2,,???
+OceanGlidersGDACTrajectories,OceanGliders GDAC trajectories,-179.9998312997277,696970.15,-94.01332363329217,696970.15,1970-01-01T00:00:00Z,2026-11-30T00:40:07Z,https://erddap.ifremer.fr/erddap/tabledap/OceanGlidersGDACTrajectories,,http://www.ego-network.org/

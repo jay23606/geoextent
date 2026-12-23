@@ -83,6 +83,7 @@ _PROVIDER_SAMPLE_TESTS = {
     "test_halodb_metadata_only_extraction",
     "test_geomar_maps_metadata_only_extraction",
     "test_osis_metadata_only_extraction",
+    "test_erddap_metadata_only_extraction",
     "test_gbif_metadata_only_extraction",
     "test_seanoe_metadata_only_extraction",
     "test_gsw_metadata_only_extraction",

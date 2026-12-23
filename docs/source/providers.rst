@@ -1,7 +1,7 @@
 Content Providers
 ==================
 
-Geoextent supports extracting geospatial data from 33 research data repositories (including 10 Dataverse instances), Wikidata, any STAC catalog, any CKAN instance, GitHub and GitLab repositories (including self-hosted GitLab instances), and the Software Heritage archive. All providers support URL-based extraction, and return merged geometries when processing multiple resources.
+Geoextent supports extracting geospatial data from 33 research data repositories (including 10 Dataverse instances), Wikidata, any STAC catalog, any ERDDAP server, any CKAN instance, GitHub and GitLab repositories (including self-hosted GitLab instances), and the Software Heritage archive. All providers support URL-based extraction, and return merged geometries when processing multiple resources.
 
 Overview
 --------
@@ -19,7 +19,7 @@ All content providers support:
 Metadata-First Extraction
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Some providers (Arctic Data Center, DataONE, Figshare, 4TU.ResearchData, Senckenberg, PANGAEA, BGR, SEANOE, GeoScienceWorld, UKCEH, GBIF, DEIMS-SDR, eLTER DAR, NFDI4Earth, HALO DB, GEOMAR Maps, GEOMAR OSIS, GDI-DE, STAC, CKAN, Wikidata) can extract geospatial extents directly from repository metadata without downloading data files. The ``--metadata-first`` flag leverages this for a smart two-phase strategy:
+Some providers (Arctic Data Center, DataONE, Figshare, 4TU.ResearchData, Senckenberg, PANGAEA, BGR, SEANOE, GeoScienceWorld, UKCEH, GBIF, DEIMS-SDR, eLTER DAR, NFDI4Earth, HALO DB, GEOMAR Maps, GEOMAR OSIS, GDI-DE, STAC, ERDDAP, CKAN, Wikidata) can extract geospatial extents directly from repository metadata without downloading data files. The ``--metadata-first`` flag leverages this for a smart two-phase strategy:
 
 1. **Phase 1 (metadata):** If the provider supports metadata extraction, try metadata-only extraction first (fast, no file downloads).
 2. **Phase 2 (fallback):** If metadata didn't yield the requested extents, or if the provider doesn't support metadata, fall back to downloading and processing data files.
@@ -171,6 +171,9 @@ Quick Reference
    * - GEOMAR OSIS
      - Expedition URLs
      - https://osis.geomar.de/app/expeditions/{id}
+   * - ERDDAP (any)
+     - Dataset URLs
+     - https://{host}/erddap/tabledap/{id}.html
    * - GitHub
      - Repository URLs
      - https://github.com/{owner}/{repo}
@@ -1523,6 +1526,46 @@ Bare expedition ids (``358411``) are not accepted, so that arbitrary numbers are
 - **Metadata-only provider**: OSIS has no data files to download; only open-access expeditions are available
 - **Planned expeditions** have no events yet and give no extent
 - **Antimeridian**: events on both sides of the antimeridian give an extent that spans all longitudes (see GEOMAR Maps above)
+
+ERDDAP (Generic)
+~~~~~~~~~~~~~~~~
+
+**Description:** Generic provider for ERDDAP servers. ERDDAP is a data server for tabular and gridded scientific data, used by many marine and environmental institutions. Each server lists the longitude, latitude and time range of its datasets, and this provider takes the extent from there (:issue:`147`).
+
+**Website:** https://erddap.github.io/
+
+**Identifier Format:** Dataset URLs (no DOIs)
+
+**Known ERDDAP Servers:**
+
+- EMSO ERIC: ``erddap.emso.eu``
+- Ifremer (including Euro-Argo data): ``erddap.ifremer.fr``
+- CCMAR: ``erddap.ccmar.ualg.pt``
+
+Other servers are detected by requesting ``/erddap/version``.
+
+**Supported Identifier Formats:**
+
+- Tabular dataset: ``https://{host}/erddap/tabledap/{dataset_id}.html``
+- Gridded dataset: ``https://{host}/erddap/griddap/{dataset_id}.html``
+- Any other file type of the same dataset, e.g. ``.csv`` or ``.nc``, or none
+
+**Example (Metadata Only):**
+
+.. code-block:: bash
+   :class: smoke-check-network
+
+   # Fixed mooring at the Azores (EMSO ERIC), 2016-2017: the extent is a point
+   python -m geoextent -b -t https://erddap.emso.eu/erddap/tabledap/EMSO-AZORES_SBE53_East_2016_2017.html
+
+**Special Notes:**
+
+- **Metadata-only provider**: data files are not downloaded
+- **Whole dataset**: the extent is that of the whole dataset, also for a URL that selects a part of it (e.g. ``.csv?time,TEMP&time>=2017-01-01``)
+- **Longitudes** given as 0 to 360 are converted to -180 to 180
+- **Antimeridian**: a dataset that crosses the antimeridian gives an extent that spans all longitudes, with a warning (see GEOMAR Maps above)
+- **No bounding box**: some datasets have no coordinates, or a range with impossible values such as latitude -99.999 (e.g. ``ArgoFloats`` at Ifremer); geoextent then logs a warning and returns only the temporal extent
+- **Temporal extent**: tabular datasets without an end time are near-real-time data and give an open-ended range (see ``--open-ended``)
 
 GitHub
 ~~~~~~
