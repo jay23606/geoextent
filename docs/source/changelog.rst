@@ -32,6 +32,7 @@ Unreleased
   - ``--download-skip-nogeo`` now also skips documentation files such as ``README.txt``, ``LICENSE`` and ``CITATION.cff``.
   - ``--list-features`` and ``get_supported_features()`` now also list the supported gazetteers and what they need, e.g. the ``GEONAMES_USERNAME`` environment variable (:issue:`121`).
   - Recognise ``git.geomar.de`` (GEOMAR GitLab) as a known GitLab instance, so its repositories are detected without an extra network request (:issue:`128`).
+  - Place-name lookups with the default Nominatim gazetteer now wait about one second between requests, as the public Nominatim server requires (:issue:`164`, see :doc:`howto/text-extraction`).
   - Resolve a DOI via doi.org only once per provider lookup instead of once per provider, which cuts the requests for DOIs without a known prefix from about 17 to 1 (:issue:`138`).
 
 - **Bug fixes**

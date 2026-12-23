@@ -4,8 +4,14 @@ Tests cover string manipulation (find_shared_components) and input validation
 without requiring network access or geocoder API keys.
 """
 
+import time
+
 import pytest
-from geoextent.lib.gazetteer import GazetteerService, PlacenameExtractor
+from geoextent.lib.gazetteer import (
+    GazetteerService,
+    NominatimService,
+    PlacenameExtractor,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -110,3 +116,23 @@ class TestExtractPlacenameFromBboxValidation:
     def test_wrong_length_bbox(self):
         result = self.extractor.extract_placename_from_bbox([1, 2, 3])
         assert result is None
+
+
+def test_nominatim_requests_share_one_rate_limit():
+    """Two NominatimService instances must share the 1 req/s limit of the public server."""
+    call_times = []
+
+    def fake_geocode(query, **kwargs):
+        call_times.append(time.monotonic())
+        return []
+
+    first = NominatimService()
+    second = NominatimService()
+    first.geocoder.geocode = fake_geocode
+    second.geocoder.geocode = fake_geocode
+
+    assert first.geocode("Berlin") == []
+    assert second.geocode("Munich") == []
+
+    assert len(call_times) == 2
+    assert call_times[1] - call_times[0] >= 0.9

@@ -731,9 +731,14 @@ Performance notes
 * The forward gazetteer keeps an in-memory ``(service, query)`` cache for
   the run, so duplicate mentions within a directory only hit the network
   once.
-* Public Nominatim has a 1 req/s rate limit; large batches may benefit
-  from Photon or a self-hosted Nominatim. Set ``NOMINATIM_USER_AGENT``
-  (env var) to identify your application.
+* Public Nominatim allows at most one request per second, so geoextent
+  waits about one second between place-name lookups, also with ``--parallel``.
+  An article with 200 distinct place names therefore needs about 3 minutes
+  for the gazetteer lookups alone; a directory of many texts can take hours.
+  For many texts, use Photon or GeoNames (see ``--ner-gazetteer``), or a
+  self-hosted Nominatim server. Geoextent cannot yet point at a self-hosted
+  server, so the one-second wait applies to every Nominatim lookup for now.
+  Set ``NOMINATIM_USER_AGENT`` (env var) to identify your application.
 
 Limitations and roadmap
 =======================

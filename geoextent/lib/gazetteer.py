@@ -10,12 +10,25 @@ import os
 from typing import Optional, Tuple, Dict, Any, List
 from geopy.geocoders import GeoNames, Nominatim, Photon
 from geopy.exc import GeocoderTimedOut, GeocoderServiceError
+from geopy.extra.rate_limiter import RateLimiter
 from dotenv import load_dotenv
 
 logger = logging.getLogger("geoextent")
 
 # Load environment variables from .env file
 load_dotenv()
+
+
+def _call_geocoder_method(method, *args, **kwargs):
+    """Call one geocoder method; the rate limiter wraps this function."""
+    return method(*args, **kwargs)
+
+
+# The public Nominatim server allows at most one request per second. All
+# NominatimService instances share this single limiter (they are created per
+# handle_text call and run in worker threads under --parallel), so the limit
+# holds for the whole process rather than per instance.
+_NOMINATIM_RATE_LIMITER = RateLimiter(_call_geocoder_method, min_delay_seconds=1.0)
 
 
 class GazetteerService:
@@ -238,7 +251,9 @@ class NominatimService(GazetteerService):
     def reverse_geocode(self, lat: float, lon: float) -> Optional[str]:
         """Reverse geocode using Nominatim service."""
         try:
-            location = self.geocoder.reverse((lat, lon), timeout=10)
+            location = _NOMINATIM_RATE_LIMITER(
+                self.geocoder.reverse, (lat, lon), timeout=10
+            )
             if location:
                 return location.address
         except (GeocoderTimedOut, GeocoderServiceError) as e:
@@ -265,7 +280,8 @@ class NominatimService(GazetteerService):
         # Point or Polygon/MultiPolygon under the ``geojson`` key on each
         # raw record; geopy passes through via ``geometry="geojson"``.
         try:
-            results = self.geocoder.geocode(
+            results = _NOMINATIM_RATE_LIMITER(
+                self.geocoder.geocode,
                 query,
                 exactly_one=False,
                 timeout=10,
