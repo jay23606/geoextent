@@ -8,6 +8,7 @@ and CCMAR (issue #147).
 Supported identifiers:
 - https://{host}/erddap/tabledap/{datasetID}[.html|.csv|...]
 - https://{host}/erddap/griddap/{datasetID}[.html|.nc|...]
+- the same below a path prefix, e.g. https://data.pmel.noaa.gov/pmel/erddap/...
 
 Known hosts are matched without a request. For other hosts, a URL with such a
 path triggers one request to ``/erddap/version``.
@@ -40,7 +41,11 @@ from urllib.parse import urlparse
 
 import requests
 
-from geoextent.lib.content_providers.providers import ContentProvider, create_session
+from geoextent.lib.content_providers.providers import (
+    ContentProvider,
+    RateLimitError,
+    create_session,
+)
 from geoextent.lib.exceptions import ServiceUnavailableError
 
 logger = logging.getLogger("geoextent")
@@ -54,7 +59,7 @@ _KNOWN_HOSTS = (
 
 # As in ERDDAP, the text after the last dot is the file type
 _PATH_RE = re.compile(
-    r"/erddap/(?P<protocol>tabledap|griddap)/"
+    r"(?P<base>(?:/[^/]+)*/erddap)/(?P<protocol>tabledap|griddap)/"
     r"(?P<id>[A-Za-z0-9_.-]+?)(?:\.[A-Za-z][A-Za-z0-9]*)?/?"
 )
 
@@ -69,6 +74,9 @@ _COLUMNS = (
 # (e.g. 74..434), while fill values are 999 or more
 _MAX_LON = 540
 
+# Some global grids pass the poles by a rounding error (-90.00001 at NOAA)
+_POLE_TOLERANCE = 0.001
+
 
 def _number(text):
     """Finite float, or None (empty, ``NaN``)."""
@@ -80,11 +88,16 @@ def _number(text):
 
 
 def _date(text):
-    """ISO date (YYYY-MM-DD) of an ISO date-time string, or None."""
+    """ISO date (YYYY-MM-DD) of an ISO date-time string, or None.
+
+    The years 0000 (not a valid ``date``) and 0001 are placeholders in
+    climatologies.
+    """
     try:
-        return date.fromisoformat((text or "")[:10]).isoformat()
+        value = date.fromisoformat((text or "")[:10])
     except ValueError:
         return None
+    return value.isoformat() if value.year > 1 else None
 
 
 def _boxes(west, south, east, north):
@@ -183,7 +196,7 @@ class ERDDAP(ContentProvider):
 
         self.reference = reference
         host = parsed.netloc.rpartition("@")[2]
-        self.base_url = f"{parsed.scheme}://{host}/erddap"
+        self.base_url = f"{parsed.scheme}://{host}{m.group('base')}"
         self.protocol = m.group("protocol")
         self.dataset_id = m.group("id")
         self._row = None
@@ -191,17 +204,19 @@ class ERDDAP(ContentProvider):
         return parsed.hostname in _KNOWN_HOSTS or self._probe()
 
     def _probe(self):
-        """True if the host is an ERDDAP server, or is down.
+        """True if the host is an ERDDAP server, is down or limits requests.
 
-        The path leaves little doubt, so a host that is down is accepted: the
-        extraction then reports the outage, instead of all later providers
-        waiting for the same host.
+        The path leaves little doubt, so a host that is down or limits requests
+        is accepted: the extraction then reports this, instead of all later
+        providers asking the same host.
         """
         try:
             response = self._get(f"{self.base_url}/version", timeout=10)
         except ServiceUnavailableError as e:
             if self.no_answer:
                 self._probe_outage = e
+            return True
+        except RateLimitError:
             return True
         except requests.RequestException as e:
             logger.debug("%s is not an ERDDAP server: %s", self.base_url, e)
@@ -256,7 +271,11 @@ class ERDDAP(ContentProvider):
                 self.dataset_id,
             )
             return None
-        if not (-_MAX_LON <= west <= east <= _MAX_LON and -90 <= south <= north <= 90):
+        max_lat = 90 + _POLE_TOLERANCE
+        if not (
+            -_MAX_LON <= west <= east <= _MAX_LON
+            and -max_lat <= south <= north <= max_lat
+        ):
             logger.warning(
                 "%s: dataset %s has no usable spatial metadata: longitude %s to "
                 "%s, latitude %s to %s is outside the valid range",
@@ -269,7 +288,7 @@ class ERDDAP(ContentProvider):
             )
             return None
 
-        boxes = _boxes(west, south, east, north)
+        boxes = _boxes(west, max(south, -90.0), east, min(north, 90.0))
         if len(boxes) > 1:
             logger.warning(
                 "%s: the longitudes of dataset %s (%s to %s) cross the "

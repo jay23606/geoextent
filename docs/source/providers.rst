@@ -1542,7 +1542,7 @@ ERDDAP (Generic)
 - Ifremer (including Euro-Argo data): ``erddap.ifremer.fr``
 - CCMAR: ``erddap.ccmar.ualg.pt``
 
-Other servers are detected by requesting ``/erddap/version``.
+Other servers are detected by requesting ``/erddap/version``. The server may also be below a path prefix, such as ``https://data.pmel.noaa.gov/pmel/erddap/``.
 
 **Supported Identifier Formats:**
 

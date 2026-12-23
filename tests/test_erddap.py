@@ -17,7 +17,7 @@ from requests.adapters import HTTPAdapter
 
 import geoextent.lib.extent as geoextent
 from geoextent.lib.content_providers.ERDDAP import ERDDAP, _boxes
-from geoextent.lib.content_providers.providers import find_provider
+from geoextent.lib.content_providers.providers import RateLimitError, find_provider
 from geoextent.lib.exceptions import ServiceUnavailableError
 from geoextent.lib.extent import _get_content_providers
 
@@ -176,6 +176,34 @@ def test_port_and_scheme_are_kept_for_the_probe(serve):
     assert urls == ["http://data.example.org:8080/erddap/version"]
 
 
+def test_server_below_a_path_prefix(serve):
+    """As NOAA PMEL's https://data.pmel.noaa.gov/pmel/erddap."""
+
+    def handler(request):
+        if request.url.endswith("/version"):
+            return _response(request, 200, "ERDDAP_version=2.30\n")
+        return _with_row()(request)
+
+    urls = serve(handler)
+    result = _extract("https://data.example.org/pmel/erddap/griddap/abc.html")
+    assert result["envelope"] == [3.0, 1.0, 4.0, 2.0]
+    assert urls[0] == "https://data.example.org/pmel/erddap/version"
+    base = "https://data.example.org/pmel/erddap/tabledap/allDatasets.csv?"
+    assert urls[1].startswith(base)
+
+
+def test_rate_limited_unknown_host_is_accepted(serve):
+    """The extraction then reports the rate limit."""
+
+    def handler(request):
+        raise RateLimitError("wait 120 s", url=request.url, retry_after=120)
+
+    urls = serve(handler)
+    provider = ERDDAP()
+    assert provider.validate_provider(f"{_UNKNOWN}/tabledap/abc.html")
+    assert len(urls) == 1
+
+
 @pytest.mark.parametrize(
     "status,text", [(200, "<!DOCTYPE html><title>Welcome</title>"), (404, "")]
 )
@@ -290,7 +318,12 @@ def test_near_real_time_table_has_an_open_end(serve):
         ("griddap", {"maxTime": ""}),  # the near-real-time rule is for tables
         ("tabledap", {"minTime": ""}),
         ("tabledap", {"minTime": "", "maxTime": ""}),
-        ("tabledap", {"minTime": "0000-01-16T00:00:00Z"}),  # a climatology
+        # climatologies
+        ("tabledap", {"minTime": "0000-01-16T00:00:00Z"}),
+        (
+            "griddap",
+            {"minTime": "0001-01-16T00:00:00Z", "maxTime": "0001-12-16T00:00:00Z"},
+        ),
         ("tabledap", {"maxTime": "not a time"}),
     ],
 )
@@ -345,6 +378,26 @@ def test_impossible_coordinates_give_no_box(serve, log, dataset_id):
     result = _extract(f"{_IFREMER}/tabledap/{dataset_id}.html")
     assert not result.get("envelope")
     assert "outside the valid range" in log.text
+
+
+def test_rounding_error_at_the_poles_is_no_fill_value(serve):
+    """As in erdNavgem05D10mWind of NOAA CoastWatch."""
+    serve(
+        _with_row(
+            minLongitude="0.0",
+            maxLongitude="359.5",
+            minLatitude="-90.00001",
+            maxLatitude="90.00001",
+        )
+    )
+    result = _extract(f"{_EMSO}/griddap/abc.html")
+    assert result["envelope"] == [-90.0, -180.0, 90.0, 180.0]
+
+
+@pytest.mark.parametrize("south", ["-90.01", "-99.999"])
+def test_latitude_beyond_a_rounding_error_gives_no_box(serve, south):
+    serve(_with_row(minLatitude=south))
+    assert not _extract(f"{_EMSO}/griddap/abc.html").get("envelope")
 
 
 @pytest.mark.parametrize(
