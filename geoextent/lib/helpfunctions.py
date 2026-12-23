@@ -7,6 +7,7 @@ import os
 import patoolib
 import random
 import re
+import tarfile
 import uuid
 import warnings
 import pandas as pd
@@ -588,6 +589,15 @@ def date_parser(datetime_list, num_sample=None):
     return parse_time
 
 
+def _skip_unsafe_member(member, path):
+    """tarfile filter: leave out members that must not be extracted."""
+    try:
+        return tarfile.data_filter(member, path)
+    except tarfile.FilterError as e:
+        logger.warning("Skipping archive member: %s", e)
+        return None
+
+
 def extract_archive(filepath) -> Path:
     """
     Function purpose: extract archive (always inside a new folder)
@@ -604,9 +614,17 @@ def extract_archive(filepath) -> Path:
             break
 
     try:
-        patoolib.extract_archive(
-            archive=filepath, outdir=folder_to_extract, verbosity=-1
-        )
+        # TODO: file the patool issue and link it here. On Windows patool runs
+        # the GNU tar of Git, which cannot open the output folder ("C:\\...:
+        # Cannot open"), so Python unpacks tar archives instead.
+        # data_filter needs Python >= 3.10.12.
+        if hasattr(tarfile, "data_filter") and tarfile.is_tarfile(filepath):
+            with tarfile.open(filepath) as tar:
+                tar.extractall(folder_to_extract, filter=_skip_unsafe_member)
+        else:
+            patoolib.extract_archive(
+                archive=filepath, outdir=folder_to_extract, verbosity=-1
+            )
     except patoolib.util.PatoolError:
         pass
     except TypeError:
