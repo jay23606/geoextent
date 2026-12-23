@@ -551,7 +551,7 @@ class TestOtherProviders:
     @staticmethod
     def downloaded(folder):
         return sorted(
-            os.path.relpath(os.path.join(root, name), folder)
+            Path(root, name).relative_to(folder).as_posix()
             for root, _, files in os.walk(folder)
             for name in files
         )
