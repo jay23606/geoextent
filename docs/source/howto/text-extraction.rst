@@ -322,6 +322,17 @@ The temporal pipeline understands four shapes of date expressions:
    geoextent -t --text "Monitoring ran between 2010 and 2015"
    # → "tbox": ["2010-01-01", "2015-12-31"]   (range splitter)
 
+Notes on decades:
+
+* ``the 1800s`` means the decade 1800–1809, not the century.
+* ``early``, ``mid`` and ``late`` give the whole decade: ``the late 1960s``
+  is 1960–1969. ``the late 1800s`` and similar wordings for the first decade
+  of a century before 2000 give no dates, because they usually mean the
+  century.
+* ``the '90s`` and ``the 90s`` mean the 1990s, and so on back to the 1930s.
+  ``the '00s``, ``the '10s`` and ``the '20s`` give no dates, because they can
+  be in the 20th or the 21st century.
+
 Range detection handles ``between X and Y``, ``from X to Y``, en-dashes
 (``X–Y``), em-dashes (``X—Y``), plain ASCII hyphens (``X-Y``), and
 ``to``/``until``/``through``/``and`` connectors.
@@ -500,7 +511,7 @@ quiet when a long directory mentions the same ambiguous town many times.
 
 The drop policy preserves provenance: dropped mentions still appear in
 ``place_names`` / ``date_entities`` with ``matched: false`` and the full
-``candidate_count``.
+``candidate_count``, also when no name in a text or file could be matched.
 
 Turning text extraction off
 ===========================

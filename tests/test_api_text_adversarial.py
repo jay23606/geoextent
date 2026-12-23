@@ -32,7 +32,7 @@ def _model_available(name="en_core_web_sm"):
     try:
         spacy.load(name)
         return True
-    except Exception:
+    except OSError:  # spaCy: model not installed
         return False
 
 
@@ -134,21 +134,29 @@ CASES = {
             dates={"the 19th century": True},
             tbox=["1801-01-01", "1900-12-31"],
         ),
-        # DIFFERS: "late 1960s" is found, but not resolved to a range.
-        Case(places=["Iceland"], dates={"late 1960s": False}),
+        # "early", "mid" and "late" give the whole decade.
+        Case(
+            places=["Iceland"],
+            dates={"late 1960s": True},
+            tbox=["1960-01-01", "1969-12-31"],
+        ),
         Case(
             places=["Norway"],
             dates={"the 18th century": True},
             tbox=["1701-01-01", "1800-12-31"],
         ),
-        # "the 1800s" is read as the decade, not as the century.
+        # "the 1800s" means the decade, not the century.
         Case(
             places=["Siberia"],
             dates={"1800s": True},
             tbox=["1800-01-01", "1809-12-31"],
         ),
-        # DIFFERS: "the '90s" is found, but not resolved to a range.
-        Case(places=["Mekong"], dates={"'90s": False}),
+        # Without a century, '30s to '90s are in the 20th.
+        Case(
+            places=["Mekong"],
+            dates={"'90s": True},
+            tbox=["1990-01-01", "1999-12-31"],
+        ),
     ],
     # DIFFERS: the issue expects "Buennos Aires" as an unmatched mention. NER
     # takes it for an organisation, so there is no place mention at all.
@@ -322,8 +330,7 @@ def test_mentions(sentence, case, ask_gazetteer):
 def test_from_file(category, ask_gazetteer):
     """The files reach the text handler; offsets count from the file's start.
 
-    The stub answers every name with the same point, because from_file reports
-    mentions only if one matched (see the next test).
+    The stub answers every name with the same point.
     """
     ask_gazetteer({}, default=[(1.0, 2.0)])
     path = FIXTURES / f"{category}.txt"
@@ -336,20 +343,58 @@ def test_from_file(category, ask_gazetteer):
     _assert_offsets(result)
 
 
-def test_from_file_loses_unmatched_mentions(ask_gazetteer):
-    """from_file reports no mentions if none matched, unlike from_text.
-
-    A user cannot see that a name was found and looked up in vain.
-    """
+@pytest.mark.parametrize("convex_hull", [False, True])
+def test_from_file_keeps_unmatched_mentions(convex_hull, ask_gazetteer):
+    """from_file reports the mentions even if none matched, like from_text."""
     looked_up = ask_gazetteer({})
     path = FIXTURES / "misspelling.txt"
     result = extent.from_file(
-        str(path), bbox=True, text_method="ner", ner_auto_download=False
+        str(path),
+        bbox=True,
+        convex_hull=convex_hull,
+        text_method="ner",
+        ner_auto_download=False,
     )
     assert "Reykjavick" in looked_up
-    assert "place_names" not in result
-    assert "source_text" not in result
+    assert [r["name"] for r in result["place_names"]] == looked_up
+    assert not any(r["matched"] for r in result["place_names"])
+    assert result["source_text"] == path.read_text(encoding="utf-8")
+    assert result["extraction_method"] == "ner"
+    _assert_offsets(result)
     assert "envelope" not in result
+    assert "geometry" not in result
+
+
+def test_from_file_without_mentions_does_not_echo_the_text(tmp_path, ask_gazetteer):
+    """Without any mention there is nothing the echoed text could explain."""
+    looked_up = ask_gazetteer({})
+    path = tmp_path / "plain.txt"
+    path.write_text("The filter was cleaned and dried.\n", encoding="utf-8")
+    result = extent.from_file(
+        str(path), bbox=True, text_method="ner", ner_auto_download=False
+    )
+    assert looked_up == []
+    assert "source_text" not in result
+    assert "place_names" not in result
+
+
+def test_from_directory_details_keep_unmatched_mentions(tmp_path, ask_gazetteer):
+    """A file without a match does not change the extent of the directory."""
+    ask_gazetteer({"Norway": [(60.0, 8.0)]})
+    (tmp_path / "a.txt").write_text("No samples were taken in Norway.\n")
+    (tmp_path / "b.txt").write_text("Soil cores were drilled near Reykjavick.\n")
+    result = extent.from_directory(
+        str(tmp_path),
+        bbox=True,
+        details=True,
+        show_progress=False,
+        text_method="ner",
+        ner_auto_download=False,
+    )
+    assert result["envelope"] == [60.0, 8.0, 60.0, 8.0]
+    (record,) = result["details"]["b.txt"]["place_names"]
+    assert (record["name"], record["matched"]) == ("Reykjavick", False)
+    assert "envelope" not in result["details"]["b.txt"]
 
 
 def test_vernacular_name_takes_any_single_answer(ask_gazetteer):

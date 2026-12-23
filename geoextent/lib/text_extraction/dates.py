@@ -5,7 +5,8 @@ converts them into signed ISO 8601 date strings suitable for geoextent's
 ``tbox``. Recognised shapes include:
 
 - Year-only: ``"1987"`` → ``("1987-01-01", "1987-12-31")``
-- Decade: ``"the 1990s"`` → ``("1990-01-01", "1999-12-31")``
+- Decade: ``"the 1990s"`` → ``("1990-01-01", "1999-12-31")``; also
+  ``"the late 1990s"`` (whole decade) and ``"the '90s"`` (20th century)
 - Century: ``"the 19th century"`` → ``("1801-01-01", "1900-12-31")``
 - Ranges in a single span: ``"between 2010 and 2015"``, ``"1820-1850"``,
   ``"January to March 2024"``
@@ -36,7 +37,7 @@ _RANGE_SPLIT_RE = re.compile(
         (?P<left>.+?)\s*                  # lazy left side
         (?:
             \s+(?:to|and|until|through)\s+
-          | \s*[-–—]\s*                   # ASCII hyphen, en-dash, em-dash
+          | \s*(?<!mid)[-–—]\s*          # hyphen (not in "mid-1990s"), en-/em-dash
         )
         (?P<right>.+?)\s*$
     """,
@@ -44,7 +45,16 @@ _RANGE_SPLIT_RE = re.compile(
 )
 
 _YEAR_RE = re.compile(r"^\s*(?:the\s+)?(\d{3,4})s?\s*$", re.IGNORECASE)
-_DECADE_RE = re.compile(r"^\s*(?:the\s+)?(\d{3,4})0s\s*$", re.IGNORECASE)
+_PART = r"(?:(?:early|mid|late)[\s-]+)"
+_DECADE_RE = re.compile(
+    rf"^\s*(?:the\s+)?(?P<part>{_PART})?(?P<tens>\d{{3,4}})0s\s*$", re.IGNORECASE
+)
+# "the '90s", "'90s" or "the 90s", but not "90s", which can be seconds. The '00s,
+# '10s and '20s are left out: they can be in the 20th or the 21st century.
+_SHORT_DECADE_RE = re.compile(
+    rf"^\s*(?:the\s+{_PART}?['‘’]?|{_PART}?['‘’])(?P<tens>[3-9])0s\s*$",
+    re.IGNORECASE,
+)
 _CENTURY_RE = re.compile(
     r"^\s*(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)\s+century\s*$",
     re.IGNORECASE,
@@ -84,7 +94,16 @@ def _parse_single(text: str) -> Optional[Tuple[str, str]]:
 
     m = _DECADE_RE.match(text)
     if m:
-        return _decade_envelope(int(m.group(1)) * 10)
+        decade = int(m.group("tens")) * 10
+        if m.group("part") and decade % 100 == 0 and decade < 2000:
+            # "the late 1800s" rarely means 1800-1809, so do not guess.
+            return None
+        # "early", "mid" and "late" have no fixed years: use the whole decade.
+        return _decade_envelope(decade)
+
+    m = _SHORT_DECADE_RE.match(text)
+    if m:
+        return _decade_envelope(1900 + int(m.group("tens")) * 10)
 
     m = _YEAR_RE.match(text)
     if m and not text.lower().rstrip().endswith("s"):

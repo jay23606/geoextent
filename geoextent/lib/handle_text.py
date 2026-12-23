@@ -394,7 +394,8 @@ def _extent_from_extraction(res, *, convex_hull, place_geometry):
     """Build a canonical extent dict (with text-handler provenance) from a
     raw :func:`extract_from_text` result.
 
-    Returns ``None`` when the extraction produced no spatial extent.
+    When no place was located, the result has no ``envelope``, only the
+    provenance of the unmatched mentions; ``None`` when nothing was found.
     Used by :func:`get_bounding_box`, :func:`get_convex_hull`, and
     :func:`geoextent.lib.extent.from_text` so the three flows share one
     implementation of the "extraction result → canonical extent" step.
@@ -410,7 +411,9 @@ def _extent_from_extraction(res, *, convex_hull, place_geometry):
     from .geospatial_extent import _close_ring, make_extent
 
     if "bbox" not in res:
-        return None
+        if not res["place_names"] and not res.get("date_entities"):
+            return None
+        return _add_provenance({}, res)
 
     envelope = list(res["bbox"])
     crs = res["crs"]
@@ -440,11 +443,15 @@ def _extent_from_extraction(res, *, convex_hull, place_geometry):
     else:
         out = dict(make_extent(envelope=envelope, crs=crs))
 
-    place_names = res["place_names"]
     if hull is not None:
-        for rec in place_names:
+        for rec in res["place_names"]:
             rec.pop("boundary", None)
-    out["place_names"] = place_names
+    return _add_provenance(out, res)
+
+
+def _add_provenance(out, res):
+    """Copy the mentions and the config echo of an extraction result to ``out``."""
+    out["place_names"] = res["place_names"]
     out["date_entities"] = res.get("date_entities", [])
     out["ner_model"] = res["ner_model"]
     out["ner_gazetteer"] = res["ner_gazetteer"]

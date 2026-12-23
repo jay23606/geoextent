@@ -200,6 +200,18 @@ def _swap_coordinate_order(metadata):
     return result
 
 
+def _side_channel_fields(origin):
+    """Return the fields a handler attached besides the extent itself.
+
+    These are the NER provenance (``place_names``, ``date_entities``,
+    ``source_text``, etc.), which exists also when no place was located.
+    """
+    if not isinstance(origin, dict):
+        return {}
+    extent_fields = {"envelope", "geometry", "convex_hull", "crs", "crs_wkt"}
+    return {k: v for k, v in origin.items() if k not in extent_fields}
+
+
 def compute_bbox_wgs84(module, path, assume_wgs84=False, handler_kwargs=None):
     """Extract and transform a bounding box to WGS84.
 
@@ -236,7 +248,7 @@ def compute_bbox_wgs84(module, path, assume_wgs84=False, handler_kwargs=None):
 
     canonical = to_canonical(origin)
     if canonical is None or "envelope" not in canonical:
-        return None
+        return _side_channel_fields(origin) or None
     envelope = canonical["envelope"]
     wgs84 = str(hf.WGS84_EPSG_ID)
 
@@ -271,13 +283,7 @@ def compute_bbox_wgs84(module, path, assume_wgs84=False, handler_kwargs=None):
 
     logger.debug("Transformation complete, bbox in WGS84: {}".format(new_envelope))
     result = make_extent(envelope=list(new_envelope))
-    # Forward NER provenance and other side-channel fields the handler may
-    # have attached (place_names, date_entities, source_text, etc.).
-    _PASSTHROUGH = {"envelope", "geometry", "convex_hull", "crs", "crs_wkt"}
-    for key, value in (origin if isinstance(origin, dict) else {}).items():
-        if key not in _PASSTHROUGH and key not in result:
-            result[key] = value
-    return result
+    return {**_side_channel_fields(origin), **result}
 
 
 def compute_convex_hull_wgs84(module, path, assume_wgs84=False, handler_kwargs=None):
@@ -313,7 +319,7 @@ def compute_convex_hull_wgs84(module, path, assume_wgs84=False, handler_kwargs=N
 
     canonical = to_canonical(origin)
     if canonical is None or "envelope" not in canonical:
-        return None
+        return _side_channel_fields(origin) or None
 
     envelope = canonical["envelope"]
     ring = canonical["geometry"]["coordinates"][0]
@@ -373,12 +379,7 @@ def compute_convex_hull_wgs84(module, path, assume_wgs84=False, handler_kwargs=N
         geometry={"type": "Polygon", "coordinates": [new_ring]},
         convex_hull=True,
     )
-    # Forward NER provenance and other side-channel fields.
-    _PASSTHROUGH = {"envelope", "geometry", "convex_hull", "crs", "crs_wkt"}
-    for key, value in (origin if isinstance(origin, dict) else {}).items():
-        if key not in _PASSTHROUGH and key not in result:
-            result[key] = value
-    return result
+    return {**_side_channel_fields(origin), **result}
 
 
 # Set of auxiliary file extensions to skip (defined at module level for efficiency)
@@ -1104,11 +1105,12 @@ def from_file(
                             # and stripped the source CRS). Store the canonical
                             # fields directly; merges and downstream consumers
                             # read envelope / geometry / convex_hull.
-                            metadata["envelope"] = spatial_extent["envelope"]
-                            metadata["geometry"] = spatial_extent["geometry"]
-                            metadata["convex_hull"] = spatial_extent.get(
-                                "convex_hull", False
-                            )
+                            if "envelope" in spatial_extent:
+                                metadata["envelope"] = spatial_extent["envelope"]
+                                metadata["geometry"] = spatial_extent["geometry"]
+                                metadata["convex_hull"] = spatial_extent.get(
+                                    "convex_hull", False
+                                )
 
                             # Forward NER provenance if the handler emitted it.
                             for key in (
@@ -1317,7 +1319,7 @@ def from_text(
         ext = handle_text._extent_from_extraction(
             res, convex_hull=convex_hull, place_geometry=place_geometry
         )
-        if ext is not None:
+        if ext is not None and "envelope" in ext:
             metadata["envelope"] = ext["envelope"]
             metadata["geometry"] = ext["geometry"]
             metadata["convex_hull"] = ext.get("convex_hull", False)

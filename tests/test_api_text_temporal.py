@@ -66,6 +66,52 @@ def test_tbox_decade_envelope():
     assert result["tbox"] == ["1990-01-01", "1999-12-31"]
 
 
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        # early / mid / late: the whole decade, so no year is excluded wrongly
+        ("the early 1990s", ["1990-01-01", "1999-12-31"]),
+        ("mid 1990s", ["1990-01-01", "1999-12-31"]),
+        ("the mid-1990s", ["1990-01-01", "1999-12-31"]),
+        ("late 1960s", ["1960-01-01", "1969-12-31"]),
+        ("the early 2000s", ["2000-01-01", "2009-12-31"]),
+        # no century given: the 20th
+        ("the '90s", ["1990-01-01", "1999-12-31"]),
+        ("the \u201990s", ["1990-01-01", "1999-12-31"]),
+        ("the 90s", ["1990-01-01", "1999-12-31"]),
+        ("'30s", ["1930-01-01", "1939-12-31"]),
+        ("the late '90s", ["1990-01-01", "1999-12-31"]),
+        # "1800s" is the decade, not the century
+        ("the 1800s", ["1800-01-01", "1809-12-31"]),
+        # ranges
+        ("the late 1980s and early 1990s", ["1980-01-01", "1999-12-31"]),
+        ("the mid-1980s to mid-1990s", ["1980-01-01", "1999-12-31"]),
+        ("the '70s to the '90s", ["1970-01-01", "1999-12-31"]),
+    ],
+)
+def test_decade_wordings(text, expected):
+    from geoextent.lib.text_extraction.dates import parse_date_entity
+
+    assert list(parse_date_entity(text)) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "the '00s",  # these three can be in the 20th or the 21st century
+        "the '10s",
+        "the '20s",
+        "30s",  # can be seconds
+        "their late 30s",  # an age
+        "the late 1800s",  # rarely means 1800-1809
+    ],
+)
+def test_ambiguous_decade_wordings_stay_unresolved(text):
+    from geoextent.lib.text_extraction.dates import parse_date_entity
+
+    assert parse_date_entity(text) is None
+
+
 def test_tbox_range_split():
     from geoextent.lib import extent
 
