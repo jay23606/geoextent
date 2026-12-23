@@ -399,6 +399,15 @@ class ContentProvider:
         """The first unresolved outage this provider met, or None."""
         return next(iter((self._outages or {}).values()), None)
 
+    @property
+    def no_answer(self):
+        """True if a request ended without any answer from the server.
+
+        For providers with several requests to one server: each further one
+        would wait for its timeouts and retries, minutes in total.
+        """
+        return self.outage is not None and self.outage.status_code is None
+
     def _note_outage(self, exc, url):
         """Remember ``exc`` if it is an outage; return it as such, else None."""
         error = as_service_unavailable(exc, url, getattr(self, "name", "geoextent"))

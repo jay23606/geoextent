@@ -115,6 +115,8 @@ class HALODB(ContentProvider):
         Returns:
             dict or None: GeoJSON feature for this dataset, or None
         """
+        if self.no_answer:
+            return None
         search_url = (
             f"{_BASE_URL}/search" f"?texts={self.dataset_id}" f"&format=geojson"
         )
@@ -141,6 +143,8 @@ class HALODB(ContentProvider):
         Returns:
             tuple or None: (start_date, end_date) strings, or None
         """
+        if self.no_answer:
+            return None
         url = f"{_BASE_URL}/dataset/{self.dataset_id}"
         logger.debug("Fetching HALO DB dataset page: %s", url)
 

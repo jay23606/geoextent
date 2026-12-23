@@ -100,10 +100,10 @@ def _get_content_providers():
         Senckenberg.Senckenberg,
         DEIMSSDR.DEIMSSDR,  # Before CKAN: deims.org/dataset/... looks like a CKAN URL
         ELTERDAR.ELTERDAR,  # dar.elter-ri.eu URLs and 10.71900 DOIs, no network in validation
+        HALODB.HALODB,  # Before CKAN: halo-db.pa.op.dlr.de/dataset/... looks like a CKAN URL
         CKAN.CKAN,  # Generic CKAN catch-all (after specific CKAN providers)
         MendeleyData.MendeleyData,
         NFDI4Earth.NFDI4Earth,  # After DEIMS-SDR: URL-based, no DOIs, no collision risk
-        HALODB.HALODB,
         GEOMARMaps.GEOMARMaps,  # maps.geomar.de expedition URLs only, no network in validation
         OSIS.OSIS,  # osis.geomar.de expedition URLs only, no network in validation
         SEANOE.SEANOE,

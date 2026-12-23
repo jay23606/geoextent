@@ -9,6 +9,7 @@ import argparse
 import importlib
 import json
 from unittest import mock
+from urllib.parse import urlparse
 
 import pytest
 import requests
@@ -34,6 +35,7 @@ OPARA_DOI = "10.25532/OPARA-581"
 OPARA_UUID = "4cdf08d6-2738-4c9e-9d27-345a0647ff7c"
 OPARA_HOST = "opara.zih.tu-dresden.de"
 GEOMAR_URL = "https://maps.geomar.de/mapgen_ds/expeditions/SO255"
+HALODB_URL = "https://halo-db.pa.op.dlr.de/dataset/745"
 TRACK = {
     "type": "Feature",
     "geometry": {"type": "LineString", "coordinates": [[7.0, 54.0], [8.0, 55.0]]},
@@ -235,12 +237,32 @@ def test_partial_outage_keeps_the_extent_that_was_found(serve):
     assert result["envelope"] == pytest.approx([54.0, 7.0, 55.0, 8.0])
 
 
-def test_host_that_does_not_answer_is_asked_only_once(serve):
+@pytest.mark.parametrize("url", [GEOMAR_URL, HALODB_URL])
+def test_host_that_does_not_answer_is_asked_only_once(serve, url):
     """Each further request would wait for its timeouts, minutes in total."""
     urls = serve(lambda request: requests.ReadTimeout("timed out"))
-    with pytest.raises(ServiceUnavailableError, match="maps.geomar.de"):
-        _extract(GEOMAR_URL)
+    with pytest.raises(ServiceUnavailableError, match=urlparse(url).hostname):
+        _extract(url)
     assert len(urls) == 1
+
+
+def test_halodb_url_is_not_probed_as_ckan(serve):
+    urls = serve(lambda request: 404)
+    assert find_provider(HALODB_URL, _get_content_providers()).name == "HALO DB"
+    assert urls == []
+
+
+def test_halodb_reads_the_dates_from_the_page_if_the_search_is_down(serve):
+    """An answer, even HTTP 503, shows that other requests can work."""
+    page = requests.Response()
+    page.status_code = 200
+    page._content = (
+        b'<div><p style="font-weight:bold">Time period</p>'
+        b'<div class="ltab">Begin</div><div class="rtab">2010-10-19*</div>'
+        b'<div class="ltab">End</div><div class="rtab">2010-11-02*</div></div>'
+    )
+    serve(lambda request: 503 if "/search" in request.url else page)
+    assert _extract(HALODB_URL)["tbox"] == ["2010-10-19", "2010-11-02"]
 
 
 def test_service_without_extent_is_an_empty_result(serve):

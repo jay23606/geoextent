@@ -174,10 +174,9 @@ class GEOMARMaps(ContentProvider):
 
         An outage gives None as well, since one endpoint can answer while
         another does not; without any extent the extraction reports it. A host
-        that does not answer at all is not asked again: every request would
-        wait for its timeouts.
+        that does not answer at all is not asked again (see ``no_answer``).
         """
-        if self.outage is not None and self.outage.status_code is None:
+        if self.no_answer:
             return None
         try:
             response = self._get(url, timeout=60)
