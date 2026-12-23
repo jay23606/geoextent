@@ -30,6 +30,7 @@ This outputs a JSON document containing:
 - Version information
 - File format handlers with capabilities and supported extensions
 - Content providers with URL patterns, DOI prefixes, and examples
+- Gazetteers for places and time periods, with the environment variables they need
 
 Example output structure:
 
@@ -58,6 +59,23 @@ Example output structure:
          "url_patterns": ["..."],
          "supported_identifiers": ["..."],
          "examples": ["..."]
+       }
+     ],
+     "gazetteers": [
+       {
+         "service": "geonames",
+         "name": "GeoNames",
+         "type": "place",
+         "description": "Geographic database with global coverage",
+         "website": "https://www.geonames.org/",
+         "requirements": "requires GEONAMES_USERNAME environment variable to be set to a GeoNames user account",
+         "environment_variables": [
+           {
+             "name": "GEONAMES_USERNAME",
+             "required": true,
+             "description": "Name of a free GeoNames user account"
+           }
+         ]
        }
      ]
    }

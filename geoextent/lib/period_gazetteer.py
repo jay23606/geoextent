@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger("geoextent")
 
@@ -42,6 +42,19 @@ class PeriodGazetteer:
 
 class BundledPeriodGazetteer(PeriodGazetteer):
     """Offline gazetteer backed by the bundled ICS GTS2020 JSON."""
+
+    @classmethod
+    def service_info(cls) -> Dict[str, Any]:
+        """Metadata for ``--list-features``."""
+        return {
+            "service": "bundled",
+            "name": "ICS International Chronostratigraphic Chart (GTS2020)",
+            "type": "period",
+            "description": "Named geological time periods, included in geoextent",
+            "website": "https://stratigraphy.org/chart",
+            "requirements": None,
+            "environment_variables": [],
+        }
 
     name = "ics"
 

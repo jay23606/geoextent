@@ -25,6 +25,11 @@ class GazetteerService:
         self.service_name = service_name
         self.geocoder = None
 
+    @classmethod
+    def service_info(cls) -> Dict[str, Any]:
+        """Metadata for ``--list-features``, incl. what the service requires."""
+        raise NotImplementedError("Subclasses must implement service_info")
+
     def reverse_geocode(self, lat: float, lon: float) -> Optional[str]:
         """
         Reverse geocode coordinates to placename.
@@ -107,6 +112,25 @@ class GazetteerService:
 class GeoNamesService(GazetteerService):
     """GeoNames gazetteer service."""
 
+    @classmethod
+    def service_info(cls):
+        return {
+            "service": "geonames",
+            "name": "GeoNames",
+            "type": "place",
+            "description": "Geographic database with global coverage",
+            "website": "https://www.geonames.org/",
+            "requirements": "requires GEONAMES_USERNAME environment variable "
+            "to be set to a GeoNames user account",
+            "environment_variables": [
+                {
+                    "name": "GEONAMES_USERNAME",
+                    "required": True,
+                    "description": "Name of a free GeoNames user account",
+                }
+            ],
+        }
+
     def __init__(self):
         super().__init__("geonames")
         username = os.getenv("GEONAMES_USERNAME")
@@ -186,6 +210,24 @@ class GeoNamesService(GazetteerService):
 
 class NominatimService(GazetteerService):
     """Nominatim gazetteer service."""
+
+    @classmethod
+    def service_info(cls):
+        return {
+            "service": "nominatim",
+            "name": "Nominatim",
+            "type": "place",
+            "description": "OpenStreetMap-based geocoding service",
+            "website": "https://nominatim.org/",
+            "requirements": None,
+            "environment_variables": [
+                {
+                    "name": "NOMINATIM_USER_AGENT",
+                    "required": False,
+                    "description": "User agent sent to Nominatim",
+                }
+            ],
+        }
 
     def __init__(self):
         super().__init__("nominatim")
@@ -287,6 +329,24 @@ class NominatimService(GazetteerService):
 
 class PhotonService(GazetteerService):
     """Photon gazetteer service."""
+
+    @classmethod
+    def service_info(cls):
+        return {
+            "service": "photon",
+            "name": "Photon",
+            "type": "place",
+            "description": "Fast OpenStreetMap-based geocoding service",
+            "website": "https://photon.komoot.io/",
+            "requirements": None,
+            "environment_variables": [
+                {
+                    "name": "PHOTON_DOMAIN",
+                    "required": False,
+                    "description": "Domain of a custom Photon server",
+                }
+            ],
+        }
 
     def __init__(self):
         super().__init__("photon")

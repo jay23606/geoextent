@@ -24,6 +24,7 @@ def get_supported_features() -> Dict[str, Any]:
     Returns information about:
     - File formats/handlers with their capabilities
     - Content providers with their URL patterns and supported identifiers
+    - Gazetteers with their requirements
 
     All information is extracted dynamically from existing class properties
     and patterns, not hardcoded.
@@ -36,6 +37,7 @@ def get_supported_features() -> Dict[str, Any]:
         "version": _get_geoextent_version(),
         "file_formats": _get_file_format_info(),
         "content_providers": _get_content_provider_info(),
+        "gazetteers": _get_gazetteer_info(),
     }
 
     return features
@@ -245,6 +247,15 @@ def _get_content_provider_info() -> List[Dict[str, Any]]:
         providers.append(info)
 
     return providers
+
+
+def _get_gazetteer_info() -> List[Dict[str, Any]]:
+    """Collect ``service_info()`` of the place and time period gazetteers."""
+    from .gazetteer import PlacenameExtractor
+    from .period_gazetteer import BundledPeriodGazetteer
+
+    services = [*PlacenameExtractor.SUPPORTED_SERVICES.values(), BundledPeriodGazetteer]
+    return [service.service_info() for service in services]
 
 
 def validate_remote_identifier(identifier: str) -> Dict[str, Any]:
