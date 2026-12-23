@@ -173,8 +173,12 @@ class GEOMARMaps(ContentProvider):
         """JSON from ``url``, or None for HTTP errors or non-JSON answers.
 
         An outage gives None as well, since one endpoint can answer while
-        another does not; without any extent the extraction reports it.
+        another does not; without any extent the extraction reports it. A host
+        that does not answer at all is not asked again: every request would
+        wait for its timeouts.
         """
+        if self.outage is not None and self.outage.status_code is None:
+            return None
         try:
             response = self._get(url, timeout=60)
         except ServiceUnavailableError as e:

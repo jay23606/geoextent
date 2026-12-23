@@ -235,6 +235,14 @@ def test_partial_outage_keeps_the_extent_that_was_found(serve):
     assert result["envelope"] == pytest.approx([54.0, 7.0, 55.0, 8.0])
 
 
+def test_host_that_does_not_answer_is_asked_only_once(serve):
+    """Each further request would wait for its timeouts, minutes in total."""
+    urls = serve(lambda request: requests.ReadTimeout("timed out"))
+    with pytest.raises(ServiceUnavailableError, match="maps.geomar.de"):
+        _extract(GEOMAR_URL)
+    assert len(urls) == 1
+
+
 def test_service_without_extent_is_an_empty_result(serve):
     serve(lambda request: (200, {}))
     assert "envelope" not in _extract(GEOMAR_URL)
