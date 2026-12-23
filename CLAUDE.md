@@ -317,6 +317,25 @@ JSON-LD machinery rather than duplicating HTML parsing.
 
 Background agent research results are saved in the `.claude/` directory (project-level). When running background research agents, save output reports to `.claude/research_<topic>.md`.
 
+## Delegating Tasks to Agents
+
+<!-- Source: own rule (Daniel Nüst), added 2026-12-23 -->
+
+Whoever delegates an implementation task to an agent is responsible that these
+reviews are done **as part of the delegated task**, before the result is
+accepted, committed or merged:
+
+1. **Simplify** (Claude Code: `/simplify`)
+2. **Code review** (Claude Code: `/code-review`)
+3. **Security review** (Claude Code: `/security-review`)
+
+Put all three into the task description, and ask the agent to fix the findings,
+rerun the checks of the *Definition of done* afterwards, and report for each
+review the skill, level, target, findings and what was done about them (global
+rule G2.6). If the report lacks one of them, the task is not finished: have it
+done before going on. Agents without such skills say so instead of claiming a
+review.
+
 ## Development Queue
 
 <!-- Own rule, 2026-12-09 -->
