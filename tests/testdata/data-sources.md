@@ -26,6 +26,7 @@
 | [FlatGeobuf](https://github.com/flatgeobuf/flatgeobuf/blob/master/test/data/countries.fgb) | countries | fgb | BSD-2-Clause |
 | [EMSO ERDDAP](https://erddap.emso.eu/erddap/tabledap/allDatasets.html) | allDatasets_emso (4 rows of the dataset listing) | csv | |
 | [Ifremer ERDDAP](https://erddap.ifremer.fr/erddap/tabledap/allDatasets.html) | allDatasets_ifremer (8 rows of the dataset listing) | csv | |
+| [DataCite REST API](https://api.datacite.org/dois/10.5880/fidgeo.2025.110) | datacite/dois_10.5880 (answers for 14 DOIs, 2026-12-23, shortened to `doi`, `url`, `titles`, `dates` and `geoLocations`; some without `titles`) | json | CC0 1.0 |
 
 [sf]: https://github.com/r-spatial/sf
 [geoextent]: https://github.com/nuest/geoextent

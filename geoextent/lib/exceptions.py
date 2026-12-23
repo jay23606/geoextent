@@ -80,6 +80,14 @@ class ServiceUnavailableError(requests.ConnectionError):
         return urlparse(self.url).netloc or self.url
 
 
+class NoDownloadsError(ValueError):
+    """Raised when a repository offers no files for a dataset.
+
+    The extraction then uses the repository's metadata, if the provider
+    supports that and the metadata fallback is on.
+    """
+
+
 class DownloadSizeExceeded(Exception):
     """Raised when a download exceeds the configured size limit.
 

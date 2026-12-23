@@ -1,9 +1,17 @@
+import json
+from pathlib import Path
 import zipfile
 import os
 import pytest
 import geoextent.lib.extent as geoextent
 
 tolerance = 1e-3
+
+
+def datacite_records():
+    """Real DataCite API answers by DOI (see tests/testdata/data-sources.md)"""
+    path = Path(__file__).parent / "testdata" / "datacite" / "dois_10.5880.json"
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def create_zip(folder, zipfile_temp):

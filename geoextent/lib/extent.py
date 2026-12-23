@@ -4,6 +4,7 @@ import logging
 import os
 import patoolib
 import random
+import requests
 import threading
 import time
 import tempfile
@@ -63,6 +64,8 @@ from .exceptions import (
     AccessRefusedError,
     CloudflareBlockedError,
     DownloadSizeExceeded,
+    NoDownloadsError,
+    ServiceUnavailableError,
 )
 
 logger = logging.getLogger("geoextent")
@@ -1834,20 +1837,25 @@ def _process_remote_download(
     _child_show_progress = show_progress if progress_callback is None else False
 
     # Download files from repository
-    repository.download(
-        tmp,
-        throttle,
-        download_data,
-        _child_show_progress,
-        max_size_bytes=max_size_bytes,
-        max_download_method=max_download_method,
-        max_download_method_seed=max_download_method_seed,
-        download_skip_nogeo=download_skip_nogeo,
-        download_skip_nogeo_exts=download_skip_nogeo_exts,
-        max_download_workers=max_download_workers,
-        progress_callback=progress_callback,
-        **_follow_kwargs,
-    )
+    try:
+        repository.download(
+            tmp,
+            throttle,
+            download_data,
+            _child_show_progress,
+            max_size_bytes=max_size_bytes,
+            max_download_method=max_download_method,
+            max_download_method_seed=max_download_method_seed,
+            download_skip_nogeo=download_skip_nogeo,
+            download_skip_nogeo_exts=download_skip_nogeo_exts,
+            max_download_workers=max_download_workers,
+            progress_callback=progress_callback,
+            **_follow_kwargs,
+        )
+    except NoDownloadsError as e:
+        if not (metadata_fallback and repository.supports_metadata_extraction):
+            raise
+        logger.warning("%s", e)
 
     # Automatic metadata fallback: if data download yielded no files and the
     # provider supports metadata extraction, re-download with metadata only.
@@ -1940,20 +1948,30 @@ def _process_remote_download(
 
         # The metadata goes into its own folder: the result of the files stays
         with tempfile.TemporaryDirectory() as meta_tmp:
-            repository.download(
-                meta_tmp,
-                throttle,
-                False,  # download_data=False
-                _child_show_progress,
-                max_size_bytes=max_size_bytes,
-                max_download_method=max_download_method,
-                max_download_method_seed=max_download_method_seed,
-                download_skip_nogeo=download_skip_nogeo,
-                download_skip_nogeo_exts=download_skip_nogeo_exts,
-                max_download_workers=max_download_workers,
-                progress_callback=progress_callback,
-                **_fallback_follow_kwargs,
-            )
+            try:
+                repository.download(
+                    meta_tmp,
+                    throttle,
+                    False,  # download_data=False
+                    _child_show_progress,
+                    max_size_bytes=max_size_bytes,
+                    max_download_method=max_download_method,
+                    max_download_method_seed=max_download_method_seed,
+                    download_skip_nogeo=download_skip_nogeo,
+                    download_skip_nogeo_exts=download_skip_nogeo_exts,
+                    max_download_workers=max_download_workers,
+                    progress_callback=progress_callback,
+                    **_fallback_follow_kwargs,
+                )
+            except requests.RequestException as e:
+                if _nothing_from_data:
+                    raise
+                logger.warning(
+                    "Metadata fallback for %s failed, using the extent of the "
+                    "files only: %s",
+                    repository.name,
+                    e,
+                )
             meta_result = from_directory(
                 meta_tmp,
                 bbox,
@@ -2059,6 +2077,8 @@ def _metadata_first_extract(
 
     Phase 1: If the provider supports metadata extraction, try with download_data=False.
     Phase 2: If metadata didn't yield the requested extents, fall back to download_data=True.
+    What the files lack is then taken from the metadata, if phase 1 found a part of
+    the extent there, or could not tell because the service was down.
 
     Returns:
         dict: Extracted metadata with 'extraction_method' field ('metadata' or 'download').
@@ -2085,7 +2105,6 @@ def _metadata_first_extract(
         placename=placename,
         placename_escape=placename_escape,
         assume_wgs84=assume_wgs84,
-        metadata_fallback=False,  # metadata_first has its own two-phase strategy
         time_format=time_format,
         open_ended_handling=open_ended_handling,
         follow=follow,
@@ -2093,6 +2112,9 @@ def _metadata_first_extract(
         workers=workers,
         progress_callback=progress_callback,
     )
+
+    # Whether phase 2 should look at the metadata again
+    metadata_fallback = False
 
     # Phase 1: Try metadata-only extraction if the provider supports it
     if repository.supports_metadata_extraction:
@@ -2102,7 +2124,10 @@ def _metadata_first_extract(
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 metadata = _process_remote_download(
-                    tmp=tmp, download_data=False, **_common_kwargs
+                    tmp=tmp,
+                    download_data=False,
+                    metadata_fallback=False,
+                    **_common_kwargs,
                 )
 
                 # Check whether metadata extraction yielded the requested extents
@@ -2119,11 +2144,13 @@ def _metadata_first_extract(
                     metadata["extraction_method"] = "metadata"
                     return metadata
                 else:
+                    metadata_fallback = bool(has_bbox or has_tbox)
                     logger.warning(
                         f"Metadata-first: incomplete results from {repository.name}. "
                         f"Falling back to data download for full extent extraction."
                     )
         except Exception as e:
+            metadata_fallback = isinstance(e, ServiceUnavailableError)
             logger.warning(
                 f"Metadata-first: metadata extraction failed for {repository.name}: {e}, "
                 f"falling back to data download"
@@ -2140,9 +2167,12 @@ def _metadata_first_extract(
             with tempfile.TemporaryDirectory() as tmp:
                 logger.debug(f"Created temporary directory: {tmp}")
                 metadata = _process_remote_download(
-                    tmp=tmp, download_data=True, **_common_kwargs
+                    tmp=tmp,
+                    download_data=True,
+                    metadata_fallback=metadata_fallback,
+                    **_common_kwargs,
                 )
-                metadata["extraction_method"] = "download"
+                metadata.setdefault("extraction_method", "download")
 
                 logger.debug(f"Cleaning up temporary directory: {tmp}")
                 try:
@@ -2160,9 +2190,12 @@ def _metadata_first_extract(
         logger.info(f"Created persistent directory (will NOT be cleaned up): {tmp}")
         try:
             metadata = _process_remote_download(
-                tmp=tmp, download_data=True, **_common_kwargs
+                tmp=tmp,
+                download_data=True,
+                metadata_fallback=metadata_fallback,
+                **_common_kwargs,
             )
-            metadata["extraction_method"] = "download"
+            metadata.setdefault("extraction_method", "download")
             logger.info(f"Files kept in: {tmp}")
             return metadata
         except Exception as e:

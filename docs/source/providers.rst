@@ -19,10 +19,10 @@ All content providers support:
 Metadata-First Extraction
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Some providers (Arctic Data Center, DataONE, Figshare, 4TU.ResearchData, Senckenberg, PANGAEA, BGR, SEANOE, GeoScienceWorld, UKCEH, GBIF, DEIMS-SDR, eLTER DAR, NFDI4Earth, HALO DB, GEOMAR Maps, GEOMAR OSIS, GDI-DE, STAC, ERDDAP, CKAN, Wikidata) can extract geospatial extents directly from repository metadata without downloading data files. The ``--metadata-first`` flag leverages this for a smart two-phase strategy:
+Some providers (Arctic Data Center, DataONE, Figshare, 4TU.ResearchData, Senckenberg, PANGAEA, BGR, SEANOE, GeoScienceWorld, UKCEH, GBIF, DEIMS-SDR, eLTER DAR, NFDI4Earth, HALO DB, GEOMAR Maps, GEOMAR OSIS, GDI-DE, STAC, ERDDAP, CKAN, Wikidata, GFZ Data Services) can extract geospatial extents directly from repository metadata without downloading data files. The ``--metadata-first`` flag leverages this for a smart two-phase strategy:
 
 1. **Phase 1 (metadata):** If the provider supports metadata extraction, try metadata-only extraction first (fast, no file downloads).
-2. **Phase 2 (fallback):** If metadata didn't yield the requested extents, or if the provider doesn't support metadata, fall back to downloading and processing data files.
+2. **Phase 2 (fallback):** If metadata didn't yield the requested extents, or if the provider doesn't support metadata, fall back to downloading and processing data files. If the metadata gave only a part of the extent, such as a bounding box but no time range, that part is used for whatever the files lack.
 
 This is especially useful when processing multiple providers in batch:
 
@@ -41,7 +41,7 @@ This is especially useful when processing multiple providers in batch:
    )
    print(result['extraction_method'])  # 'metadata' or 'download'
 
-The result includes an ``extraction_method`` field indicating which strategy was used: ``"metadata"`` (fast, from repository metadata) or ``"download"`` (full data download and extraction).
+The result includes an ``extraction_method`` field indicating which strategy was used: ``"metadata"`` (fast, from repository metadata) or ``"download"`` (full data download and extraction). If the files lack a part of the extent that the metadata has, it is one of the values described in the next section.
 
 **Note:** ``--metadata-first`` and ``--no-download-data`` are mutually exclusive. Use ``--no-download-data`` if you want metadata-only extraction without any fallback.
 
@@ -118,7 +118,7 @@ Quick Reference
      - 10.17617
      - 10.17617/3.QZGTDU
    * - GFZ Data Services
-     - 10.5880/GFZ
+     - 10.5880
      - 10.5880/GFZ.2.1.2020.001
    * - Pensoft
      - 10.3897
@@ -577,11 +577,12 @@ GFZ Data Services
 
 **Website:** https://dataservices.gfz.de/
 
-**DOI Prefix:** ``10.5880/GFZ``
+**DOI Prefix:** ``10.5880``, if the DOI leads to ``dataservices.gfz.de`` (other repositories use this prefix, too)
 
 **Supported Identifier Formats:**
 
 - DOI: ``10.5880/GFZ.2.1.2020.001``
+- DOI of another series, such as ``fidgeo``, ``icgem`` or ``digis``: ``10.5880/fidgeo.2025.110``
 - DOI URL: ``https://doi.org/10.5880/GFZ.2.1.2020.001``
 - GFZ URL: ``https://dataservices.gfz.de/10.5880/gfz.2.1.2020.001/...``
 
@@ -592,6 +593,17 @@ URLs of the old site ``dataservices.gfz-potsdam.de/panmetaworks/showshort.php?id
 .. code-block:: bash
 
    python -m geoextent -b -t 10.5880/GFZ.2.1.2020.001
+
+**Metadata extraction:** With ``--no-download-data`` or ``--metadata-first``, and automatically for datasets without usable data files, the extent comes from the metadata that GFZ registers for the DOI at `DataCite <https://datacite.org/>`_:
+
+.. code-block:: bash
+   :class: smoke-check-network
+
+   python -m geoextent -b -t --quiet --no-download-data 10.5880/fidgeo.2025.110
+
+- The bounding box covers all boxes, points and polygons of the record. Entries with impossible coordinates, such as a southern limit north of the northern limit, are skipped with a warning; many older records have no coordinates.
+- The time range comes from the ``Coverage`` dates, or else from the ``Collected`` dates. Publication dates are not used, so many records have no time range.
+- A box across the antimeridian gives an extent that spans all longitudes.
 
 **Special Notes:**
 

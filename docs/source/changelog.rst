@@ -21,6 +21,7 @@ Unreleased
 
   - STAC and GeoJSON inputs with an open-ended temporal range (``end_time: null``) now report ``null`` as the end of the time box instead of truncating the range to its start date; the new ``--open-ended {none,current,omit}`` flag (API: ``open_ended_handling``) chooses between keeping the open end (default), closing the range at the current date, or omitting the temporal extent (:issue:`157`).
   - The automatic metadata fallback now fills only the missing part of an extent: if downloaded files give dates but no coordinates (or the reverse), the missing bounding box or time range comes from the repository metadata and the rest is kept, reported as ``extraction_method: "download_with_metadata_fallback"``.
+  - GFZ Data Services: accept all DOIs that lead to ``dataservices.gfz.de``, such as ``10.5880/fidgeo.2025.110``, and take the extent from the DOI's DataCite metadata with ``--no-download-data`` or ``--metadata-first``, or when there are no usable data files (:issue:`153`).
   - Add ERDDAP as content provider: extract the spatial and temporal extent of datasets on any ERDDAP server, such as those of EMSO ERIC, Ifremer and CCMAR, from ``/erddap/tabledap/`` and ``/erddap/griddap/`` URLs without downloading data (:issue:`147`).
   - Add the eLTER Digital Asset Register (DAR) as content provider: extract the spatial and temporal extent of eLTER datasets from ``dar.elter-ri.eu`` URLs and ``10.71900`` DOIs, using the record's locations and temporal coverage, the record's data files when the dataset is held in the DAR, the data files of a supported repository such as B2SHARE when the record points to one, or the DEIMS-SDR site boundary when the record has no locations (:issue:`146`).
   - Add GEOMAR OSIS as content provider: extract the spatial and temporal extent of GEOMAR research expeditions from ``osis.geomar.de`` expedition URLs, using the positions and times of the expedition's stations and deployments (:issue:`126`).
@@ -34,6 +35,7 @@ Unreleased
 - **Bug fixes**
 
   - When a repository is down (HTTP 502, 503 or 504, no connection, or a timeout), geoextent now says so and asks to try again later, instead of asking to check the identifier for typos, returning an empty result, or querying Harvard Dataverse about a dataset held elsewhere; in Python this is ``geoextent.lib.exceptions.ServiceUnavailableError``.
+  - ``--metadata-first`` no longer drops a bounding box or time range found in the repository metadata when the data files do not have it.
   - HALO DB datasets are no longer checked against the CKAN API first, and geoextent gives up sooner when the HALO DB server does not answer.
   - Dryad downloads work with a Dryad API account, which Dryad now requires: set ``DRYAD_CLIENT_ID`` and ``DRYAD_CLIENT_SECRET`` (see :doc:`providers`); without them geoextent explains how to set it up (:issue:`158`).
   - Text files whose place names cannot be matched now report these names with ``matched: false`` instead of dropping them, as ``--text`` already does.

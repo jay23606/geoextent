@@ -23,7 +23,7 @@ must be downloaded. Platform / API and notes summarise each provider.
 | `Pangaea` | yes | PANGAEA API | Data download (pangaeapy). |
 | `OSF` | no | OSF API (osfclient) | Data download (osfclient). |
 | `Dataverse` | no | Dataverse REST API | Data download. |
-| `GFZ` | no | GFZ Data Services (DataCite) | dataservices.gfz.de; newer DOI forms + DataCite metadata extents tracked in #153. |
+| `GFZ` | yes | GFZ Data Services landing pages + DataCite REST API | dataservices.gfz.de; DOI prefix 10.5880 is shared with other sites (uni-koeln.de), so other forms than `10.5880/GFZ.n.n.n.n` are accepted by their landing page; many records offer no download (`NoDownloadsError`, then metadata fallback); metadata extent from DataCite via `geoextent/lib/datacite.py`, used by GFZ only (no general fallback); some boxes have swapped corners and are skipped; #153. |
 | `RADAR` | no | RADAR (FIZ Karlsruhe) | File list read from the landing page + folder listing. |
 | `ArcticDataCenter` | yes | arcticdata.io API | NSF Arctic Data Center. |
 | `DataOne` | yes | DataONE CN Solr API | ~20 member nodes (KNB, PISCO, EDI/LTER); DOI 10.5063/, 10.6085/; defers Arctic Data Center/PANGAEA/Dryad to dedicated providers. |

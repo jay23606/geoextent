@@ -5,6 +5,14 @@ from help_functions_test import tolerance
 from conftest import NETWORK_SKIP_EXCEPTIONS
 
 
+@pytest.fixture
+def unknown_to_doi_org(monkeypatch):
+    """doi.org knows none of the DOIs, so they do not lead to a landing page"""
+    from geoextent.lib.content_providers.GFZ import GFZ
+
+    monkeypatch.setattr(GFZ, "_resolve_doi", lambda self, doi: doi)
+
+
 class TestGFZProvider:
     """Test GFZ Data Services content provider functionality with actual bounding box verification"""
 
@@ -38,7 +46,7 @@ class TestGFZProvider:
         },
     }
 
-    def test_gfz_url_validation(self):
+    def test_gfz_url_validation(self, unknown_to_doi_org):
         """Test that GFZ URLs and DOIs are correctly validated"""
         from geoextent.lib.content_providers.GFZ import GFZ
 
@@ -70,7 +78,7 @@ class TestGFZProvider:
             "https://figshare.com/articles/123456",  # Figshare URL
             "not-a-doi-at-all",
             "",
-            "10.5880/WRONG.2.1.2020.001",  # Wrong GFZ prefix
+            "10.5880/WRONG.2.1.2020.001",  # No GFZ landing page
         ]
 
         for identifier in invalid_identifiers:
@@ -179,23 +187,35 @@ class TestGFZProvider:
         except NETWORK_SKIP_EXCEPTIONS as e:
             pytest.skip(f"Network error: {e}")
 
+    @pytest.mark.network
     def test_gfz_metadata_only_extraction(self):
-        """Test GFZ metadata-only extraction"""
+        """Test GFZ metadata-only extraction from DataCite, without a download"""
         dataset = self.TEST_DATASETS["santiaguito_lava_dome"]
 
-        try:
-            # Note: GFZ doesn't provide structured geospatial metadata without downloading
-            result = geoextent.from_remote(
-                dataset["url"], bbox=True, tbox=True, download_data=False
-            )
+        result = geoextent.from_remote(
+            dataset["url"], bbox=True, tbox=True, download_data=False
+        )
 
-            assert result is not None
-            assert result["format"] == "remote"
+        assert result["format"] == "remote"
+        # geoLocationBox of the DOI at api.datacite.org (2026-12-23)
+        assert result["envelope"] == pytest.approx(
+            [14.7343, -91.5719, 14.747, -91.5631], abs=tolerance
+        )
+        # The record only has a publication date
+        assert "tbox" not in result
 
-            # GFZ may have limited metadata without file downloads
+    @pytest.mark.network
+    @pytest.mark.parametrize("option", [{"download_data": False}, {}])
+    def test_gfz_series_without_downloads(self, option):
+        """Test a DOI of another GFZ series, whose landing page has no downloads"""
+        result = geoextent.from_remote(
+            "10.5880/fidgeo.2025.110", bbox=True, tbox=True, **option
+        )
 
-        except NETWORK_SKIP_EXCEPTIONS as e:
-            pytest.skip(f"Network error: {e}")
+        assert result["envelope"] == pytest.approx(
+            [-36.8865, -71.3984, -36.8573, -71.3666], abs=tolerance
+        )
+        assert result["tbox"] == ["2016-07-18", "2024-03-23"]
 
     def test_gfz_multiple_identifiers(self):
         """Test GFZ with different identifier formats"""
@@ -526,7 +546,7 @@ class TestGFZEdgeCases:
         with pytest.raises(requests.HTTPError):
             geoextent.from_remote(nonexistent_url, bbox=True, download_data=True)
 
-    def test_gfz_malformed_identifiers(self):
+    def test_gfz_malformed_identifiers(self, unknown_to_doi_org):
         """Test GFZ with malformed identifiers"""
         from geoextent.lib.content_providers.GFZ import GFZ
 
