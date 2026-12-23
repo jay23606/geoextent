@@ -1,11 +1,20 @@
 name: Python package tests
 
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  schedule:
+    # Weekly check of the content providers against the live services
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
 
 jobs:
   test-fast:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
+      # Let the other Python version finish when one fails
+      fail-fast: false
       max-parallel: 4
       matrix:
         python-version: ['3.10', '3.14']
@@ -85,9 +94,15 @@ jobs:
         name: codecov-umbrella
         fail_ci_if_error: false
 
+  # Depends on services we do not control, so a failure does not fail the run
+  # for a push or pull request. The weekly scheduled run does fail.
   test-providers:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    continue-on-error: ${{ github.event_name != 'schedule' }}
     strategy:
+      # Let the other Python version finish when one fails
+      fail-fast: false
       max-parallel: 4
       matrix:
         python-version: ['3.10', '3.14']
@@ -142,7 +157,7 @@ jobs:
         pip install -e .[dev,test,preview]
     - name: Test provider samples (one test per provider)
       run: |
-        pytest -v --tb=short -m provider_sample --cov=geoextent --cov-report=xml --cov-report=term-missing
+        pytest -v --tb=short -rs -m provider_sample --cov=geoextent --cov-report=xml --cov-report=term-missing
 
     - name: Upload coverage reports to Codecov
       uses: codecov/codecov-action@v4
@@ -154,6 +169,7 @@ jobs:
 
   verify-test-collection:
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
     - uses: actions/checkout@v4
     - name: Set up Python 3.14
@@ -213,6 +229,7 @@ jobs:
 
   test-fast-windows:
     runs-on: windows-latest
+    timeout-minutes: 20
     continue-on-error: true
     defaults:
       run:
@@ -276,6 +293,7 @@ jobs:
 
   test-providers-windows:
     runs-on: windows-latest
+    timeout-minutes: 45
     continue-on-error: true
     defaults:
       run:
@@ -335,4 +353,4 @@ jobs:
 
     - name: Test provider samples
       run: |
-        pytest -v --tb=short -n auto -m provider_sample
+        pytest -v --tb=short -rs -n auto -m provider_sample
