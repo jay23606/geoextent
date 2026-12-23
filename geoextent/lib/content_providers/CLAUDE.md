@@ -15,7 +15,7 @@ must be downloaded. Platform / API and notes summarise each provider.
 | Provider | Metadata extent | Platform / API | Notes & gotchas |
 |---|---|---|---|
 | `Wikidata` | yes | Wikidata API | Geographic entities (Q-numbers); checked first so Q-numbers never hit a DOI provider. |
-| `Dryad` | no | Dryad REST API | Data download. |
+| `Dryad` | no | Dryad REST API | Data download; needs a Dryad API account (`DRYAD_CLIENT_ID`, `DRYAD_CLIENT_SECRET`), without it the API answers 401. |
 | `FourTU` | yes | Djehuty (Figshare-compatible API) | 4TU.ResearchData; not Figshare itself; ordered before `Figshare`. |
 | `Figshare` | yes | Figshare REST API | Data download. |
 | `Zenodo` | yes | InvenioRDM | Thin subclass of `InvenioRDM`. |

@@ -717,7 +717,7 @@ Skip non-geospatial files during download to save time and bandwidth::
    python -m geoextent -b --download-skip-nogeo https://osf.io/4xe6z/
    python -m geoextent -b --download-skip-nogeo --max-download-size 50MB https://doi.org/10.17605/OSF.IO/9JG2U
 
-   # Dryad filtering examples - intelligently chooses individual file downloads
+   # Dryad filtering examples - intelligently chooses individual file downloads (needs a Dryad API account)
    python -m geoextent -b --download-skip-nogeo https://datadryad.org/dataset/doi:10.5061/dryad.0k6djhb7x
    python -m geoextent -b --download-skip-nogeo --max-download-size 10MB https://datadryad.org/dataset/doi:10.5061/dryad.wm37pvmvf
 

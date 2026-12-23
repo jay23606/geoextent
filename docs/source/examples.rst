@@ -81,7 +81,7 @@ Extract extent from GFZ geothermal resources dataset (~30MB):
 Dryad Example
 ^^^^^^^^^^^^^
 
-Extract extent from Dryad dataset:
+Extract extent from Dryad dataset (needs a Dryad API account, see :doc:`providers`):
 
 ::
 
@@ -657,7 +657,7 @@ Figshare (metadata-only - USDA Ag Data Commons with geospatial coverage):
 
    python -m geoextent -b --no-download-data https://api.figshare.com/v2/articles/30753383
 
-Dryad:
+Dryad (needs a Dryad API account, see :doc:`providers`):
 ::
 
    python -m geoextent -b https://datadryad.org/stash/dataset/doi:10.5061/dryad.0k6djhb7x

@@ -367,6 +367,8 @@ Dryad
 
 **Special Notes:**
 
+- **API account needed**: Dryad allows downloads only with an API account. Log in at https://datadryad.org/account with your ORCID, create an API account, and set its client ID and secret as the environment variables ``DRYAD_CLIENT_ID`` and ``DRYAD_CLIENT_SECRET``. They are sent to datadryad.org only.
+- Dryad blocks downloads for some new accounts for up to three weeks; geoextent then reports that the rate limit is exceeded.
 - Intelligent file vs. ZIP archive download selection
 - Full filtering and size limiting support
 - Handles nested ZIP files efficiently

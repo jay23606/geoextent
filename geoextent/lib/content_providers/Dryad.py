@@ -2,13 +2,24 @@ from pathlib import Path
 from requests import HTTPError
 import urllib.parse
 from .providers import DoiProvider
-from ..exceptions import DownloadLimitReached, ServiceUnavailableError
+from ..exceptions import (
+    AccessRefusedError,
+    DownloadLimitReached,
+    ServiceUnavailableError,
+)
 from .. import helpfunctions as hf
 from ..extent import *
+
+_ACCOUNT_HELP = (
+    "Dryad requires an API account for downloads. Create one at "
+    "https://datadryad.org/account and set the environment variables "
+    "DRYAD_CLIENT_ID and DRYAD_CLIENT_SECRET."
+)
 
 
 class Dryad(DoiProvider):
     doi_prefixes = ("10.5061/dryad",)
+    _token_url = "https://datadryad.org/oauth/token"
 
     @classmethod
     def provider_info(cls):
@@ -44,6 +55,94 @@ class Dryad(DoiProvider):
         self.record_id_html = None
         self.name = "Dryad"
         self.throttle = False
+        self._token = None
+
+    @property
+    def _credentials(self):
+        """Client ID and secret of the user's Dryad API account, or None."""
+        client_id = os.environ.get("DRYAD_CLIENT_ID")
+        secret = os.environ.get("DRYAD_CLIENT_SECRET")
+        return (client_id, secret) if client_id and secret else None
+
+    def _get_token(self):
+        """Log in with the API account, once per provider instance.
+
+        Tokens last 10 hours. Redirects are not followed, so that the secret
+        is sent to this address only.
+        """
+        if self._token is None:
+            client_id, secret = self._credentials
+            response = self._send_with_rate_limit(
+                "post",
+                self._token_url,
+                data={
+                    "grant_type": "client_credentials",
+                    "client_id": client_id,
+                    "client_secret": secret,
+                },
+                allow_redirects=False,
+            )
+            if response.status_code != 200:
+                raise AccessRefusedError(
+                    self._token_url,
+                    self.name,
+                    response.status_code,
+                    "Dryad: login with the API account failed (HTTP "
+                    f"{response.status_code}). Check the environment variables "
+                    "DRYAD_CLIENT_ID and DRYAD_CLIENT_SECRET.",
+                )
+            self._token = response.json()["access_token"]
+        return self._token
+
+    def _request(self, url, **kwargs):
+        """GET ``url``, logged in if an API account is configured.
+
+        Dryad only allows downloads with an API account (#158). The token goes
+        to Dryad only: requests drops it when a download is redirected to the
+        file storage.
+        """
+        address = urllib.parse.urlparse(url)
+        if (
+            self._credentials
+            and address.scheme == "https"
+            and address.netloc == "datadryad.org"
+        ):
+            kwargs["headers"] = {
+                **(kwargs.get("headers") or {}),
+                "Authorization": f"Bearer {self._get_token()}",
+            }
+        try:
+            return super()._request(url, **kwargs)
+        except HTTPError as e:
+            if e.response is None or e.response.status_code != 401:
+                raise
+            e.response.close()
+            # With an account, the default message of the exception fits
+            message = None if self._credentials else _ACCOUNT_HELP
+            raise AccessRefusedError(url, self.name, 401, message) from e
+
+    def _downloadable_files(self, files):
+        """The files that have a download link, as (file, URL) pairs.
+
+        Dryad leaves out the link if the current user may not download a file.
+        """
+        available = []
+        for file_data in files:
+            link = file_data["_links"].get("stash:download")
+            if link is None:
+                self.log.warning(
+                    "Skipping %s: Dryad offers no download link", file_data["path"]
+                )
+                continue
+            available.append((file_data, "https://datadryad.org" + link["href"]))
+        if files and not available:
+            message = (
+                f"Dryad: there is no download link for the files of {self.record_id}."
+            )
+            if not self._credentials:
+                message += f" {_ACCOUNT_HELP}"
+            raise AccessRefusedError(self.get_url, self.name, None, message)
+        return available
 
     def validate_provider(self, reference):
         self.reference = reference
@@ -97,7 +196,7 @@ class Dryad(DoiProvider):
                     throttle=self.throttle,
                 )
                 self.record = resp.json()
-            except ServiceUnavailableError:
+            except (AccessRefusedError, ServiceUnavailableError):
                 raise
             except Exception:
                 m = "The Dryad dataset : " + self.get_url + " does not exist"
@@ -140,12 +239,7 @@ class Dryad(DoiProvider):
             self.log.warning(m)
             raise ValueError(m)
 
-        file_list = []
-        for j in files:
-            link = "https://datadryad.org" + j["_links"]["stash:download"]["href"]
-            path = j["path"]
-            file_list.append([link, path])
-        return file_list
+        return [[link, j["path"]] for j, link in self._downloadable_files(files)]
 
     def download(
         self,
@@ -238,7 +332,9 @@ class Dryad(DoiProvider):
             # Get file information with sizes from metadata
             try:
                 metadata = self._get_metadata()
-                files = metadata.get("_embedded", {}).get("stash:files", [])
+                files = self._downloadable_files(
+                    metadata.get("_embedded", {}).get("stash:files", [])
+                )
 
                 # Build file info list with proper structure for filtering
                 file_info = []
@@ -248,11 +344,7 @@ class Dryad(DoiProvider):
                     unit="file",
                     leave=False,
                 ) as metadata_pbar:
-                    for file_data in files:
-                        file_link = (
-                            "https://datadryad.org"
-                            + file_data["_links"]["stash:download"]["href"]
-                        )
+                    for file_data, file_link in files:
                         file_path = file_data["path"]
                         file_size = file_data.get("size", 0)  # Size in bytes
                         file_name = Path(file_path).name
@@ -271,6 +363,8 @@ class Dryad(DoiProvider):
                         )
                         metadata_pbar.update(1)
 
+            except AccessRefusedError:
+                raise
             except Exception as metadata_error:
                 self.log.warning(
                     f"Could not get file metadata: {metadata_error}, falling back to simple download"

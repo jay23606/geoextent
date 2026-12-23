@@ -33,6 +33,7 @@ Unreleased
 
   - When a repository is down (HTTP 502, 503 or 504, no connection, or a timeout), geoextent now says so and asks to try again later, instead of asking to check the identifier for typos, returning an empty result, or querying Harvard Dataverse about a dataset held elsewhere; in Python this is ``geoextent.lib.exceptions.ServiceUnavailableError``.
   - HALO DB datasets are no longer checked against the CKAN API first, and geoextent gives up sooner when the HALO DB server does not answer.
+  - Dryad downloads work with a Dryad API account, which Dryad now requires: set ``DRYAD_CLIENT_ID`` and ``DRYAD_CLIENT_SECRET`` (see :doc:`providers`); without them geoextent explains how to set it up (:issue:`158`).
   - Fix tar archives, such as all RADAR datasets, giving no extent on Windows; files that a tar archive would place outside its folder are skipped with a warning.
   - BGR PDF archives no longer print 'Headers Error' log lines during file format detection; GDAL's PDF driver emits these diagnostics for non-geospatial PDFs in archives, which were logged at INFO level and cluttered the output (:issue:`154`).
   - CSV handler no longer picks up shapefile auxiliary files (``.cpg``, ``.shx``, ``.dbf``, ``.prj``, etc.); extraction previously failed with 'min() iterable argument is empty' errors (:issue:`155`).
