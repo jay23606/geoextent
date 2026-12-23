@@ -23,6 +23,9 @@ FAKE_DB = {
     "denmark": (56.2639, 9.5018),
     "belgium": (50.5039, 4.4699),
     "reykjavik": (64.1466, -21.9426),
+    # Study area and affiliation of the article in testdata/pdf (issue #111)
+    "brazil": (-10.3333, -53.2),
+    "switzerland": (46.7986, 8.232),
 }
 
 # Subset of fixtures that the fake Nominatim-style backend returns with an
@@ -87,3 +90,13 @@ def install_fake_gazetteer(monkeypatch):
     ):
         monkeypatch.setattr(cls, "geocode", fake_geocode, raising=True)
     monkeypatch.setenv("GEONAMES_USERNAME", "test")
+
+
+def assert_offsets(result):
+    """Every mention's offsets point to its own text in ``source_text``."""
+    assert result["source_offset_unit"] == "python_codepoint"
+    assert result["source_normalisation"] == "nfc"
+    for record in result["place_names"] + result["date_entities"]:
+        surface = record["name"] if "name" in record else record["text"]
+        start, end = record["char_start"], record["char_end"]
+        assert result["source_text"][start:end] == surface

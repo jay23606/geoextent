@@ -27,6 +27,8 @@
 | [EMSO ERDDAP](https://erddap.emso.eu/erddap/tabledap/allDatasets.html) | allDatasets_emso (4 rows of the dataset listing) | csv | |
 | [Ifremer ERDDAP](https://erddap.ifremer.fr/erddap/tabledap/allDatasets.html) | allDatasets_ifremer (8 rows of the dataset listing) | csv | |
 | [DataCite REST API](https://api.datacite.org/dois/10.5880/fidgeo.2025.110) | datacite/dois_10.5880 (answers for 14 DOIs, 2026-12-23, shortened to `doi`, `url`, `titles`, `dates` and `geoLocations`; some without `titles`) | json | CC0 1.0 |
+| [geoextent] | pdf/field_report (made with `tests/_pdf_helpers.py`) | pdf | PDDL |
+| [Müller et al. 2024, SOIL 10, 349-365](https://doi.org/10.5194/soil-10-349-2024) | pdf/grobid_soil-10-349-2024.tei (answer of GROBID 0.9.1 for the article's PDF, 2026-12-23, shortened: two authors without e-mail addresses, three sections, one figure, one table, one reference) | xml | CC BY 4.0 |
 
 [sf]: https://github.com/r-spatial/sf
 [geoextent]: https://github.com/nuest/geoextent

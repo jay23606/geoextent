@@ -88,6 +88,10 @@ preview = [
 nlp = [
     "spacy>=3.7",
 ]
+pdf = [
+    "spacy>=3.7",
+    "pdfminer.six>=20260107",
+]
 
 [project.scripts]
 geoextent = "geoextent.__main__:main"

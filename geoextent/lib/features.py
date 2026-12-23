@@ -203,7 +203,12 @@ def _get_file_format_info() -> List[Dict[str, Any]]:
         "named time periods (e.g. 'Holocene', 'Mesozoic Era', 'Late Cretaceous') "
         "resolved via the bundled ICS International Chronostratigraphic Chart "
         "(GTS2020, CC0). Deep-time / pre-CE dates use signed ISO 8601 year "
-        "strings (e.g. '-9750-01-01' for the start of the Holocene).",
+        "strings (e.g. '-9750-01-01' for the start of the Holocene). "
+        "PDFs without georeference are read as text with --pdf (or pdf= in the "
+        "API), off by default: --pdf full reads the whole text and requires the "
+        "[pdf] extra: pip install geoextent[pdf]; --pdf body reads title, "
+        "abstract and main text of articles and requires a GROBID server "
+        "(--grobid-url or GROBID_URL, default http://localhost:8070).",
     }
     handlers.append(text_info)
 

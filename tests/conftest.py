@@ -142,7 +142,7 @@ def _is_local(host):
 @pytest.fixture(autouse=True)
 def restore_log_levels():
     """Undo log levels set by in-process CLI runs, e.g. CRITICAL by --quiet."""
-    loggers = [logging.getLogger(), logging.getLogger("geoextent")]
+    loggers = [logging.getLogger(name) for name in (None, "geoextent", "pdfminer")]
     levels = [logger.level for logger in loggers]
     yield
     for logger, level in zip(loggers, levels):

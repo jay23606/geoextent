@@ -183,6 +183,20 @@ def is_text_file(filepath: str) -> bool:
     return _sniff_text_content(filepath)
 
 
+def is_pdf(filepath: str) -> bool:
+    """Return True for a file named ``.pdf`` or starting like a PDF."""
+    if not os.path.isfile(filepath):
+        return False
+    if os.path.splitext(filepath)[1].lower() == ".pdf":
+        return True
+    try:
+        with open(filepath, "rb") as f:
+            return f.read(5) == b"%PDF-"
+    except OSError as e:
+        logger.debug("Could not check whether %s is a PDF: %s", filepath, e)
+        return False
+
+
 # Bytes always considered "text-friendly" when judging a file by its raw
 # bytes — printable ASCII + common whitespace, plus the upper-half range
 # (latin-1 / cp1252 supersets).

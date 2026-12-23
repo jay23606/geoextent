@@ -59,6 +59,8 @@ from . import handle_pointcloud
 from . import handle_text
 from . import helpfunctions as hf
 from . import external_metadata
+from .text_extraction import pdf as pdf_text
+from .text_extraction.mime import is_pdf
 from .content_providers.providers import as_service_unavailable
 from .exceptions import (
     AccessRefusedError,
@@ -545,6 +547,8 @@ def from_directory(
     include_source_text: bool = True,
     place_geometry: str = "auto",
     max_file_size: str | None = None,
+    pdf: str | None = "none",
+    grobid_url: str | None = None,
     _internal: bool = False,
 ):
     """Extracts geoextent from a directory/archive
@@ -564,12 +568,14 @@ def from_directory(
         Skipped files are logged and listed in the details with the reason in ``skipped``.
         An archive counts with its own size, its members are not limited. A File Geodatabase,
         Zarr store or Shapefile counts with the total size of its files.
+    pdf, grobid_url -- see :func:`from_file` (issue #111)
     """
 
     from .progress import ProgressEvent, ProgressPhase, TqdmProgressCallback
 
     open_ended_handling = hf.resolve_open_ended_handling(open_ended_handling)
     max_file_size_bytes = hf.parse_size_limit(max_file_size, "File size")
+    pdf = pdf_text.prepare(pdf, grobid_url, check=not _internal)
 
     # Resolve progress callback for directory processing
     _cb = progress_callback
@@ -674,9 +680,9 @@ def from_directory(
     _child_show_progress = False if (_cb or parallel_mode) else show_progress
     # Share a gazetteer cache across all files in the directory so duplicate
     # place mentions only hit the gazetteer once per run.
-    if gazetteer_cache is None and text_method is not None:
+    if gazetteer_cache is None:
         gazetteer_cache = {}
-    if period_cache is None and text_method is not None:
+    if period_cache is None:
         period_cache = {}
 
     file_kwargs = dict(
@@ -704,6 +710,8 @@ def from_directory(
         period_cache=period_cache,
         include_source_text=include_source_text,
         place_geometry=place_geometry,
+        pdf=pdf,
+        grobid_url=grobid_url,
         _internal=True,
     )
 
@@ -797,6 +805,8 @@ def from_directory(
                     period_cache=period_cache,
                     include_source_text=include_source_text,
                     place_geometry=place_geometry,
+                    pdf=pdf,
+                    grobid_url=grobid_url,
                     _internal=True,
                 )
             else:
@@ -871,6 +881,8 @@ def from_directory(
                     period_cache=period_cache,
                     include_source_text=include_source_text,
                     place_geometry=place_geometry,
+                    pdf=pdf,
+                    grobid_url=grobid_url,
                     _internal=True,
                 )
             else:
@@ -1007,6 +1019,8 @@ def from_file(
     period_cache=None,
     include_source_text=True,
     place_geometry="auto",
+    pdf="none",
+    grobid_url=None,
     _internal=False,
 ):
     """Extracts geoextent from a file
@@ -1025,10 +1039,18 @@ def from_file(
         tbox, ``"current"`` closes the range at the current date, ``"omit"``
         drops the temporal extent entirely. Raises ``ValueError`` for any
         other value.
+    pdf -- how to read PDFs without georeference (issue #111): ``"none"``
+        (default) does not read them, ``"full"`` extracts places and dates
+        from the whole text (needs the extra ``pdf``), ``"body"`` from title,
+        abstract and main text of an article, as recognised by a GROBID
+        server, to which the PDF is sent.
+    grobid_url -- address of the GROBID server (default: environment variable
+        ``GROBID_URL``, else ``http://localhost:8070``)
     """
     from .progress import ProgressEvent, ProgressPhase, TqdmProgressCallback
 
     open_ended_handling = hf.resolve_open_ended_handling(open_ended_handling)
+    pdf = pdf_text.prepare(pdf, grobid_url, check=not _internal)
 
     # Resolve progress callback: if none provided but show_progress is True,
     # auto-create TqdmProgressCallback for backward compatibility.
@@ -1081,6 +1103,8 @@ def from_file(
         "period_cache": period_cache,
         "include_source_text": include_source_text,
         "place_geometry": place_geometry,
+        "pdf": pdf,
+        "grobid_url": grobid_url,
     }
 
     # get the module that will be called (depending on the format of the file)
@@ -1104,6 +1128,11 @@ def from_file(
             )
         )
         return None
+
+    if used_module is handle_text and pdf and is_pdf(filepath):
+        # Read it here, once: each of the two threads below needs the text
+        text_handler_kwargs["text"] = pdf_text.read_text(filepath, pdf, grobid_url)
+        text_handler_kwargs["text_method"] = text_method or "ner"
 
     # get Bbox, Temporal Extent, Vector representation and crs parallel with threads
     class thread(threading.Thread):
@@ -1411,6 +1440,19 @@ def from_remote(
     workers: int = 1,
     progress_callback=None,
     max_file_size: str | None = None,
+    pdf: str | None = "none",
+    grobid_url: str | None = None,
+    ner_model: str | None = None,
+    ner_labels=None,
+    ner_score_threshold: float | None = None,
+    ner_gazetteer: str | None = None,
+    ner_ambiguity: str | None = None,
+    ner_auto_download: bool = True,
+    period_gazetteer: str | None = None,
+    period_ambiguity: str | None = None,
+    period_resolution: bool = True,
+    include_source_text: bool = True,
+    place_geometry: str = "auto",
 ):
     """
     Extract geospatial and temporal extent from one or more remote resources.
@@ -1490,6 +1532,13 @@ def from_remote(
         size in the repository's file list; files of unknown size are
         downloaded. Applied before ``max_download_size`` selects files for the
         total. (default: None)
+    pdf, grobid_url : str, optional
+        Read downloaded PDFs as text, see :func:`from_file` (default: "none")
+    ner_model, ner_labels, ner_score_threshold, ner_gazetteer, ner_ambiguity, \
+    ner_auto_download, period_gazetteer, period_ambiguity, period_resolution, \
+    include_source_text, place_geometry : optional
+        Options for the text of PDFs, see :func:`from_directory`; without
+        effect if ``pdf`` is "none", other text files are not processed
 
     Returns
     -------
@@ -1526,6 +1575,7 @@ def from_remote(
 
     open_ended_handling = hf.resolve_open_ended_handling(open_ended_handling)
     max_file_size_bytes = hf.parse_size_limit(max_file_size, "File size")
+    pdf = pdf_text.prepare(pdf, grobid_url)
 
     # Validate input
     if not isinstance(remote_identifiers, list):
@@ -1557,6 +1607,28 @@ def from_remote(
             "failed": 0,
         },
     }
+
+    # Without ``text_method``: only PDFs are read as text, not other text files
+    text_options = dict(
+        pdf=pdf,
+        grobid_url=grobid_url,
+        ner_model=ner_model,
+        ner_labels=ner_labels,
+        ner_score_threshold=ner_score_threshold,
+        ner_gazetteer=ner_gazetteer,
+        ner_ambiguity=ner_ambiguity,
+        ner_auto_download=ner_auto_download,
+        gazetteer_cache={},
+        period_gazetteer=period_gazetteer,
+        period_ambiguity=period_ambiguity,
+        period_resolution=period_resolution,
+        period_cache={},
+        include_source_text=include_source_text,
+        place_geometry=place_geometry,
+    )
+    if pdf:
+        # --download-skip-nogeo keeps PDFs, as they can give an extent now
+        download_skip_nogeo_exts = {*(download_skip_nogeo_exts or ()), ".pdf"}
 
     # Process each remote identifier
     for identifier in remote_identifiers:
@@ -1594,6 +1666,7 @@ def from_remote(
                 download_size_soft_limit=download_size_soft_limit,
                 workers=workers,
                 progress_callback=progress_callback,
+                text_options=text_options,
             )
             if resource_output is not None:
                 resource_output["format"] = "remote"
@@ -1792,6 +1865,7 @@ def _process_remote_download(
     download_size_soft_limit=False,
     workers=1,
     progress_callback=None,
+    text_options=None,
 ):
     """
     Shared logic for processing remote downloads and extracting metadata.
@@ -1928,6 +2002,7 @@ def _process_remote_download(
         open_ended_handling=open_ended_handling,
         workers=workers,
         progress_callback=progress_callback,
+        **(text_options or {}),
         _internal=True,
     )
 
@@ -2091,6 +2166,7 @@ def _metadata_first_extract(
     download_size_soft_limit=False,
     workers=1,
     progress_callback=None,
+    text_options=None,
 ):
     """Try metadata-only extraction first, fall back to data download if needed.
 
@@ -2131,6 +2207,7 @@ def _metadata_first_extract(
         download_size_soft_limit=download_size_soft_limit,
         workers=workers,
         progress_callback=progress_callback,
+        text_options=text_options,
     )
 
     # Whether phase 2 should look at the metadata again
@@ -2258,6 +2335,7 @@ def _extract_from_remote(
     download_size_soft_limit=False,
     workers=1,
     progress_callback=None,
+    text_options=None,
 ):
     """
     Internal method to extract extent from a single remote identifier.
@@ -2328,6 +2406,7 @@ def _extract_from_remote(
                 download_size_soft_limit=download_size_soft_limit,
                 workers=workers,
                 progress_callback=progress_callback,
+                text_options=text_options,
             )
             return metadata
 
@@ -2369,6 +2448,7 @@ def _extract_from_remote(
                         download_size_soft_limit=download_size_soft_limit,
                         workers=workers,
                         progress_callback=progress_callback,
+                        text_options=text_options,
                     )
 
                     # Explicitly clean up temporary directory
@@ -2421,6 +2501,7 @@ def _extract_from_remote(
                     download_size_soft_limit=download_size_soft_limit,
                     workers=workers,
                     progress_callback=progress_callback,
+                    text_options=text_options,
                 )
 
                 logger.info(f"Files kept in: {tmp}")

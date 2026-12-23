@@ -513,6 +513,101 @@ The drop policy preserves provenance: dropped mentions still appear in
 ``place_names`` / ``date_entities`` with ``matched: false`` and the full
 ``candidate_count``, also when no name in a text or file could be matched.
 
+PDF files
+=========
+
+PDFs are not read as text by default: a folder with data files and PDFs gives
+the extent of the data files. With ``--pdf`` (API: ``pdf``) places and dates are
+extracted from PDFs as from text files. The PDFs are then treated like all other
+files, in local folders, archives and repository downloads: they are listed in
+the details and their extent is merged into the result.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 15 45 40
+
+   * - Mode
+     - Text used
+     - Requirements
+   * - ``none`` (default)
+     - none
+     - none
+   * - ``full``
+     - the whole text, for an article also the affiliations and the reference
+       list
+     - ``pip install 'geoextent[pdf]'``
+   * - ``body``
+     - title, abstract, and the headings, paragraphs and captions of the main
+       text of an article
+     - a `GROBID <https://grobid.readthedocs.io/>`_ server and
+       ``pip install 'geoextent[nlp]'``
+
+.. code-block:: python
+   :class: smoke-check
+
+   from geoextent.lib import extent
+
+   result = extent.from_file(
+       "tests/testdata/pdf/field_report.pdf", bbox=False, tbox=True, pdf="full"
+   )
+   print(result["tbox"])
+
+.. code-block:: text
+   :class: smoke-check-output
+
+   ['2010-01-01', '2015-12-31']
+
+The options for text apply to PDFs, too, for example ``--ner-ambiguity`` or
+``--no-source-text``. ``--text-method none`` only turns off plain-text files.
+
+.. code-block:: bash
+   :class: smoke-check-network
+
+   python -m geoextent -b --quiet --no-metadata --pdf full \
+       --ner-ambiguity top --format wkt tests/testdata/pdf/field_report.pdf
+
+.. code-block:: text
+   :class: smoke-check-output
+
+   POLYGON((51.3590081 11.2657725,53.5590617 11.2657725,53.5590617 14.7658159,51.3590081 14.7658159,51.3590081 11.2657725))
+
+Main text of articles with GROBID
+---------------------------------
+
+In a scientific article many place names are not about the study: those of the
+affiliations and those in the reference list. ``--pdf body`` leaves these parts
+out. It uses GROBID, a server that recognises the structure of articles and that
+you can run on your computer:
+
+.. Not tagged for the smoke-check: it needs Docker and a folder with articles
+
+.. code-block:: bash
+
+   docker run --rm --init -p 127.0.0.1:8070:8070 grobid/grobid:0.9.1-crf
+
+   geoextent -b -t --pdf body path/to/articles
+
+geoextent looks for the server at the address given with ``--grobid-url`` (API:
+``grobid_url``), else in the environment variable ``GROBID_URL``, else at
+``http://localhost:8070``. **The PDFs are sent to this server**, so think twice
+before you enter the address of a public one. If the server does not answer at
+the start, geoextent stops with an error and never uses another mode instead.
+
+Good to know
+------------
+
+* A PDF with a georeference or vector layers (GeoPDF) gives the extent of its
+  map in every mode; its text is not read.
+* A PDF that cannot be read, because it needs a password, is broken or is a scan
+  without text, gives a warning and no extent, and the other files are processed.
+  The same applies to a text of more than one million characters.
+* A whole article can mention a hundred and more different names, and each one is
+  a request to the gazetteer, see `Performance notes`_.
+* With ``-t`` every year in the text counts, with ``full`` also those of the
+  reference list.
+* ``source_text`` then holds the whole article. Use ``--no-source-text`` if you
+  publish results of articles that are not openly licensed.
+
 Turning text extraction off
 ===========================
 

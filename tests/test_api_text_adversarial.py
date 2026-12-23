@@ -25,6 +25,7 @@ import pytest
 
 spacy = pytest.importorskip("spacy")
 
+from _text_ner_helpers import assert_offsets  # noqa: E402
 from geoextent.lib import extent, gazetteer  # noqa: E402
 
 
@@ -269,16 +270,6 @@ def _overlaps(record, span):
     return record["char_start"] < span[1] and span[0] < record["char_end"]
 
 
-def _assert_offsets(result):
-    """Every mention's offsets point to its own text in ``source_text``."""
-    assert result["source_offset_unit"] == "python_codepoint"
-    assert result["source_normalisation"] == "nfc"
-    for record in result["place_names"] + result["date_entities"]:
-        surface = record["name"] if "name" in record else record["text"]
-        start, end = record["char_start"], record["char_end"]
-        assert result["source_text"][start:end] == surface
-
-
 def test_every_sentence_has_a_case():
     assert {path.stem for path in FIXTURES.iterdir()} == set(CASES)
     for category, cases in CASES.items():
@@ -299,7 +290,7 @@ def test_mentions(sentence, case, ask_gazetteer):
     places, dates = result["place_names"], result["date_entities"]
 
     assert result["source_text"] == sentence
-    _assert_offsets(result)
+    assert_offsets(result)
 
     for phrase in case.places:
         span = _span(sentence, phrase)
@@ -344,7 +335,7 @@ def test_from_file(category, ask_gazetteer):
     assert result["geoextent_handler"] == "handle_text"
     assert result["source_text"] == path.read_text(encoding="utf-8")
     assert result["place_names"]
-    _assert_offsets(result)
+    assert_offsets(result)
 
 
 @pytest.mark.parametrize("convex_hull", [False, True])
@@ -358,7 +349,7 @@ def test_from_file_keeps_unmatched_mentions(convex_hull, ask_gazetteer):
     assert not any(r["matched"] for r in result["place_names"])
     assert result["source_text"] == path.read_text(encoding="utf-8")
     assert result["extraction_method"] == "ner"
-    _assert_offsets(result)
+    assert_offsets(result)
     assert "envelope" not in result
     assert "geometry" not in result
 

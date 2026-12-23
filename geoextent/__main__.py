@@ -9,6 +9,7 @@ import zipfile
 from .lib import extent
 from .lib import helpfunctions as hf
 from .lib.exceptions import DownloadSizeExceeded, ServiceUnavailableError
+from .lib.text_extraction import pdf as pdf_text
 
 logging.basicConfig(
     level=logging.WARNING, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
@@ -436,6 +437,27 @@ def get_arg_parser():
         default=None,
         metavar="STRING",
         help="run text extraction on this literal string (requires --text-method)",
+    )
+
+    parser.add_argument(
+        "--pdf",
+        choices=pdf_text.PDF_MODES,
+        default="none",
+        help="read PDFs without georeference as text and extract places and "
+        "dates with the same options as for text files. 'none' (default) does "
+        "not read them, 'full' reads the whole text (requires: pip install "
+        "geoextent[pdf]), 'body' reads title, abstract and main text of "
+        "articles, without affiliations and references, and requires a GROBID "
+        "server (see --grobid-url) and geoextent[nlp]",
+    )
+
+    parser.add_argument(
+        "--grobid-url",
+        default=None,
+        metavar="URL",
+        help="address of the GROBID server for --pdf body, to which the PDFs are "
+        "sent (default: environment variable GROBID_URL, else "
+        f"{pdf_text.DEFAULT_GROBID_URL})",
     )
 
     parser.add_argument(
@@ -883,8 +905,9 @@ def main():
 
     # Resolve --ner-gazetteer default: fall back to --placename-service if set,
     # then to nominatim (no API key required, works out of the box).
+    uses_text = text_method or args["pdf"] != "none"
     ner_gazetteer = args.get("ner_gazetteer")
-    if text_method and not ner_gazetteer:
+    if uses_text and not ner_gazetteer:
         ner_gazetteer = args.get("placename_service") or "nominatim"
 
     # Parse --ner-labels CSV
@@ -895,7 +918,7 @@ def main():
     # Bundle NER kwargs for the API calls below; pass an empty dict when
     # text extraction is disabled so the existing call sites remain clean.
     ner_kwargs = {}
-    if text_method:
+    if uses_text:
         ner_kwargs = {
             "text_method": text_method,
             "ner_model": args.get("ner_model"),
@@ -910,6 +933,12 @@ def main():
             "include_source_text": args.get("include_source_text", True),
             "place_geometry": args.get("place_geometry") or "auto",
         }
+
+    # Options for reading PDFs as text (issue #111). Plain-text files from a
+    # repository are not processed, so from_remote has no ``text_method``.
+    pdf_kwargs = {"pdf": args["pdf"], "grobid_url": args["grobid_url"]}
+    remote_text_kwargs = {**ner_kwargs, **pdf_kwargs}
+    remote_text_kwargs.pop("text_method", None)
 
     if files is None or (len(files) == 0 and not (inline_text or has_stdin_sentinel)):
         raise Exception("Invalid command, input file missing")
@@ -945,6 +974,7 @@ def main():
         # Suppress INFO level messages from all loggers (including patool, etc.)
         logging.getLogger().setLevel(logging.WARNING)
         logging.getLogger("patool").setLevel(logging.WARNING)
+        logging.getLogger("pdfminer").setLevel(logging.CRITICAL)
         # Also suppress Python warnings (including pandas UserWarnings)
         warnings.filterwarnings("ignore")
         args["no_progress"] = True
@@ -998,6 +1028,13 @@ def main():
         arg_parser.error(
             "one of extraction options must be selected (-b/--bounding-box or -t/--time-box)"
         )
+
+    # Check early what reading PDFs needs, also for several inputs
+    if any(f != "-" for f in files):
+        try:
+            pdf_text.prepare(args["pdf"], args["grobid_url"])
+        except (ImportError, ServiceUnavailableError) as e:
+            arg_parser.error(str(e))
 
     # Collect inline/stdin text inputs (issue #112). Each becomes a
     # separate source labelled "<text>" or "<stdin>" in the details.
@@ -1059,6 +1096,7 @@ def main():
                     time_format=args["time_format"],
                     open_ended_handling=args["open_ended"],
                     **ner_kwargs,
+                    **pdf_kwargs,
                 )
             elif is_directory or is_zipfile:
                 output = extent.from_directory(
@@ -1078,6 +1116,7 @@ def main():
                     open_ended_handling=args["open_ended"],
                     workers=workers,
                     **ner_kwargs,
+                    **pdf_kwargs,
                 )
             elif is_url or is_doi or is_repository:
                 output = _call_from_remote_with_size_prompt(
@@ -1112,6 +1151,7 @@ def main():
                         "follow": args["follow"],
                         "download_size_soft_limit": True,
                         "workers": workers,
+                        **remote_text_kwargs,
                     }
                 )
         else:
@@ -1166,6 +1206,7 @@ def main():
                                 "follow": args["follow"],
                                 "download_size_soft_limit": True,
                                 "workers": workers,
+                                **remote_text_kwargs,
                             }
                         )
                         if repo_output is not None:
@@ -1187,6 +1228,7 @@ def main():
                             time_format=args["time_format"],
                             open_ended_handling=args["open_ended"],
                             **ner_kwargs,
+                            **pdf_kwargs,
                         )
                         if file_output is not None:
                             output["details"][file_path] = file_output
@@ -1209,6 +1251,7 @@ def main():
                             open_ended_handling=args["open_ended"],
                             workers=workers,
                             **ner_kwargs,
+                            **pdf_kwargs,
                         )
                         if dir_output is not None:
                             output["details"][file_path] = dir_output
@@ -1390,7 +1433,7 @@ def main():
         _annotate_mode_arg = args.get("annotate") or "off"
         if args.get("quiet") and _annotate_mode_arg == "auto":
             _annotate_mode_arg = "off"
-        if _annotate_mode_arg != "off" and text_method:
+        if _annotate_mode_arg != "off" and uses_text:
             _annotate_payload = _collect_annotate_payload(output)
 
         # Apply output format conversion

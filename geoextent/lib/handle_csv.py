@@ -6,6 +6,7 @@ import tempfile
 from osgeo import gdal, ogr, osr
 from . import helpfunctions as hf
 from .geospatial_extent import make_extent
+from .text_extraction.mime import is_pdf
 
 logger = logging.getLogger("geoextent")
 
@@ -154,6 +155,12 @@ def check_file_supported(filepath, **_kwargs):
         or filepath.lower().endswith(".shp.xml")
     ):
         logger.debug(f"File {filepath} has extension {extension}, skipping CSV handler")
+        return False
+
+    # PDFs to be read as text belong to handle_text (issue #111); one without
+    # binary parts would pass as CSV here.
+    if _kwargs.get("pdf") and is_pdf(filepath):
+        logger.debug(f"File {filepath} is a PDF, deferring to handle_text")
         return False
 
     # When text NER extraction is enabled AND spaCy is actually available,

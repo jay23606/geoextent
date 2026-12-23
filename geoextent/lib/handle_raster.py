@@ -19,9 +19,20 @@ def get_handler_display_name():
     return "Raster data"
 
 
-def check_file_supported(filepath, **_kwargs):
+def _is_geopdf(dataset):
+    """Return True if a PDF opened by GDAL has a georeference or vector layers."""
+    return bool(
+        dataset.GetLayerCount()
+        or dataset.GetGCPCount()
+        or dataset.GetProjectionRef()
+        or dataset.GetGeoTransform(can_return_null=True)
+    )
+
+
+def check_file_supported(filepath, *, pdf=None, **_kwargs):
     """Checks whether it is valid raster file or not. \n
     input "path": type string, path to file which shall be extracted \n
+    input "pdf": type string, if set, PDFs without georeference are left to handle_text \n
     raise exception if not valid
     """
 
@@ -40,6 +51,10 @@ def check_file_supported(filepath, **_kwargs):
         logger.debug(
             "File {} is NOT supported by handle_raster module".format(filepath)
         )
+        return False
+
+    if pdf and driver == "PDF" and not _is_geopdf(file):
+        logger.debug("File {} is left to handle_text".format(filepath))
         return False
 
     if file.RasterCount > 0:

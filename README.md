@@ -91,6 +91,12 @@ geoextent -b -t --annotate brackets \
 # → ---annotated source (brackets)---
 # → Sediment cores in [[Berlin|place]] span the [[Holocene|period]]; resurvey on [[2024-05-12|date]]
 
+# Extract places and dates from PDF files: the whole text (install the extra
+# with `pip install geoextent[pdf]`), or only title, abstract and main text of
+# articles, recognised by a GROBID server. PDFs are not read by default.
+geoextent -b -t --pdf full report.pdf
+geoextent -b -t --pdf body --grobid-url http://localhost:8070 path/to/articles
+
 # Disable text extraction (e.g. when processing directories of structured
 # data and you don't want README.md to be NER-ed)
 geoextent -b -t --text-method none path/to/data_dir

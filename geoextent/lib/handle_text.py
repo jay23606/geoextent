@@ -21,7 +21,7 @@ from . import helpfunctions as hf
 from . import period_gazetteer as period_gaz
 from .text_extraction import get_extractor
 from .text_extraction.dates import parse_date_entity
-from .text_extraction.mime import is_text_file
+from .text_extraction.mime import is_pdf, is_text_file
 
 logger = logging.getLogger("geoextent")
 
@@ -56,14 +56,19 @@ def _spacy_available() -> bool:
     return _SPACY_AVAILABLE
 
 
-def check_file_supported(filepath, *, text_method=None, **_kwargs):
+def check_file_supported(filepath, *, text_method=None, pdf=None, **_kwargs):
     """Return True iff text extraction is enabled and the file looks like text.
+
+    PDFs are claimed if ``pdf`` is set, whatever ``text_method`` says. GeoPDFs
+    do not get here, as they are claimed by handle_raster before.
 
     With ``--text-method ner`` (the default), this handler claims any
     ``text/*`` file. When the ``[nlp]`` extra is not installed, the handler
     silently declines so that pre-existing workflows that happen to include
     ``README.md`` or similar plain-text files continue to work.
     """
+    if pdf and is_pdf(filepath):
+        return True
     if not _is_active(text_method):
         return False
     if not os.path.isfile(filepath):
@@ -81,7 +86,10 @@ def check_file_supported(filepath, *, text_method=None, **_kwargs):
     return True
 
 
-def _read_text(filepath: str) -> str:
+def _read_text(filepath: str, text: Optional[str] = None) -> str:
+    """Return ``text`` if the caller has read the file already (PDFs)."""
+    if text is not None:
+        return text
     with open(filepath, "r", encoding="utf-8", errors="replace") as f:
         return f.read()
 
@@ -485,20 +493,20 @@ def _run_extraction(text, **kwargs):
     )
 
 
-def get_bounding_box(filepath, *, text_method=None, **kwargs):
+def get_bounding_box(filepath, *, text_method=None, text=None, **kwargs):
     if not _is_active(text_method):
         return None
-    text = _read_text(filepath)
+    text = _read_text(filepath, text)
     res = _run_extraction(text, text_method=text_method, **kwargs)
     return _extent_from_extraction(
         res, convex_hull=False, place_geometry=kwargs.get("place_geometry")
     )
 
 
-def get_convex_hull(filepath, *, text_method=None, **kwargs):
+def get_convex_hull(filepath, *, text_method=None, text=None, **kwargs):
     if not _is_active(text_method):
         return None
-    text = _read_text(filepath)
+    text = _read_text(filepath, text)
     res = _run_extraction(text, text_method=text_method, **kwargs)
     return _extent_from_extraction(
         res, convex_hull=True, place_geometry=kwargs.get("place_geometry")
@@ -584,6 +592,7 @@ def get_temporal_extent(
     time_format=None,
     *,
     text_method=None,
+    text=None,
     ner_model=None,
     ner_labels=None,
     ner_auto_download=True,
@@ -598,7 +607,7 @@ def get_temporal_extent(
 ):
     if not _is_active(text_method):
         return None
-    text = _read_text(filepath)
+    text = _read_text(filepath, text)
     gazetteer = (
         period_gaz.get_period_gazetteer(period_gazetteer or "bundled")
         if period_resolution

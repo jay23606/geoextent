@@ -54,7 +54,7 @@ In the virtual environment created above, install geoextent in development mode 
     pip install "GDAL==$GDAL_VERSION"
 
     # Install geoextent in editable mode with all optional dependencies
-    pip install -e .[dev,test,docs,preview,nlp]
+    pip install -e .[dev,test,docs,preview,nlp,pdf]
 
     # Download the spaCy model used by the text extraction tests
     python -m spacy download en_core_web_sm

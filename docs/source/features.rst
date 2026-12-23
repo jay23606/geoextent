@@ -722,7 +722,7 @@ File Type Filtering
 
 Skip non-geospatial files during download to save time and bandwidth::
 
-   # Skip non-geospatial files (PDFs, images, text files, etc.)
+   # Skip non-geospatial files (PDFs, images, text files, etc.); PDFs are kept with --pdf
    python -m geoextent -b --download-skip-nogeo https://doi.org/10.5281/zenodo.7080016
 
    # Include additional file types as geospatial (point clouds, mesh files)

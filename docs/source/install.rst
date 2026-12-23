@@ -162,6 +162,18 @@ Recommended installation using virtual environment:
    # Then install geoextent
    pip install geoextent
 
+Optional extras add features that need more packages:
+
+::
+
+   # Places and dates from text files
+   pip install 'geoextent[nlp]'
+
+   # The same, also from PDF files
+   pip install 'geoextent[pdf]'
+
+See :doc:`howto/text-extraction` for how to use them.
+
 Installing with uv
 -------------------
 
