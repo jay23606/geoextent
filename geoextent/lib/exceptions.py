@@ -8,9 +8,8 @@ import requests
 class CloudflareBlockedError(Exception):
     """Raised when a content provider is blocked by Cloudflare protection.
 
-    Lets callers (and tests) distinguish a Cloudflare challenge from a
-    genuine "page does not exist / has no metadata" outcome so they can
-    skip rather than fail on transient blocking.
+    Lets callers distinguish a Cloudflare challenge from a genuine "page does
+    not exist / has no metadata" outcome.
 
     Attributes:
         url: The URL that was blocked

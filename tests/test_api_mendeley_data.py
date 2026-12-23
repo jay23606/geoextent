@@ -273,17 +273,6 @@ class TestMendeleyDataValidation:
         assert provider.version is not None
 
 
-def _from_remote(*args, **kwargs):
-    """from_remote, skipping explicitly while Mendeley Data's files sit behind
-    a Cloudflare challenge (nuest/geoextent#142)."""
-    from geoextent.lib.exceptions import CloudflareBlockedError
-
-    try:
-        return geoextent.from_remote(*args, **kwargs)
-    except CloudflareBlockedError as e:
-        pytest.skip(f"Mendeley Data file download blocked by Cloudflare: {e}")
-
-
 @pytest.mark.network
 class TestMendeleyDataExtraction:
     """Network-dependent tests for Mendeley Data provider."""
@@ -294,7 +283,7 @@ class TestMendeleyDataExtraction:
         Mendeley Data does not expose geospatial metadata, so this returns
         a minimal result without bbox.
         """
-        result = _from_remote(
+        result = geoextent.from_remote(
             "10.17632/ybx6zp2rfp.1",
             bbox=True,
             tbox=True,
@@ -320,7 +309,7 @@ class TestMendeleyDataExtraction:
 
         results = []
         for identifier in variants:
-            result = _from_remote(
+            result = geoextent.from_remote(
                 identifier,
                 bbox=True,
                 download_data=True,
@@ -340,7 +329,7 @@ class TestMendeleyDataExtraction:
 
     def test_mendeley_data_geotiff_extraction(self):
         """Test full extraction of a GeoTIFF dataset (tropical cloud forests)."""
-        result = _from_remote(
+        result = geoextent.from_remote(
             "10.17632/ybx6zp2rfp.1",
             bbox=True,
             tbox=True,
@@ -362,7 +351,7 @@ class TestMendeleyDataExtraction:
 
     def test_mendeley_data_geopackage_extraction(self):
         """Test extraction of a GeoPackage dataset (Emilia-Romagna floods)."""
-        result = _from_remote(
+        result = geoextent.from_remote(
             "10.17632/yzddsc67gy.1",
             bbox=True,
             download_data=True,
@@ -386,7 +375,7 @@ class TestMendeleyDataExtraction:
         Dataset contains 3 ZIP files with Shapefile, GML, GeoJSON, and KML data
         covering the historical Galicia region (modern southern Poland / western Ukraine).
         """
-        result = _from_remote(
+        result = geoextent.from_remote(
             "10.17632/8h9295v4t3.2",
             bbox=True,
             download_data=True,
@@ -419,7 +408,7 @@ class TestMendeleyDataExtraction:
         from the mills geospatial data.
         """
         # Small limit: only non-geospatial control points fit
-        result_small = _from_remote(
+        result_small = geoextent.from_remote(
             "10.17632/8h9295v4t3.2",
             bbox=True,
             download_data=True,
@@ -433,7 +422,7 @@ class TestMendeleyDataExtraction:
         )
 
         # Larger limit: mills dataset (1.8MB) + control points (256KB) fit
-        result_large = _from_remote(
+        result_large = geoextent.from_remote(
             "10.17632/8h9295v4t3.2",
             bbox=True,
             download_data=True,
